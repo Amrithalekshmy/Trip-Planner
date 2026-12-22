@@ -197,6 +197,7 @@ async function init() {
     if (p.get("gem")) { $("#gem").value = p.get("gem"); $("#gem-label").textContent = GEM_LABELS[$("#gem").value]; }
     const b = p.get("budget");
     if (["budget", "mid", "luxury"].includes(b)) $("#b-" + b).checked = true;
+    state.instantScroll = true;  // opened from a shared link: jump straight to results
     $("#search-form").requestSubmit();
   }
 }
@@ -264,7 +265,8 @@ async function renderResults(data) {
   state.map.setPoints(data.destinations.map((d, i) => ({ lat: d.lat, lng: d.lng, title: d.name, sub: d.country, i })), {
     onClick: (p) => openDrawer(state.results[p.i]),
   });
-  $("#results").scrollIntoView({ behavior: "smooth" });
+  $("#results").scrollIntoView({ behavior: state.instantScroll ? "auto" : "smooth" });
+  state.instantScroll = false;
 }
 
 function seasonStrip(d, selMonth) {
