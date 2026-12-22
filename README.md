@@ -1,103 +1,87 @@
-# Wanderwise: trips by vibe, not by guidebook
+# Wanderwise
 
-Describe the trip you're dreaming of in your own words, e.g. *"misty mountains, cosy cafés, no crowds"* or *"like Santorini but quieter and cheaper"*. Wanderwise finds places that match that feeling **and** are at their best in the month you're travelling. It looks well beyond the usual Paris / Goa / Bali list.
+A travel planner that starts from how you want a trip to *feel* rather than from a destination.
+Describe it in plain words ("misty mountains, cosy cafés, no crowds" or "like Santorini but quieter")
+and it suggests places that fit, favouring lesser-known spots that are in season for your travel month.
+From there you can check stays, flights, local guides and weather, then save everything as a multi-stop trip.
 
-> Built with FastAPI (Python), SQLite and plain HTML/CSS/JS. No build step.
+![Search](docs/screenshots/home.png)
 
 ## Features
 
-| Feature | How it works | Needs a key? |
-|---|---|---|
-| **Vibe search** | An AI model reads your description and uses live web search to find matching places. It must include hidden gems and check the season. | Optional: falls back to a curated engine |
-| **Curated hidden-gem engine** | 74 hand-picked, less-crowded destinations with vibe tags, best months, crowd level and daily costs | No |
-| **"Quieter twin" finder** | Say "like Santorini" and get Milos; "like Swiss Alps" and get Kazbegi, Karakol or Picos de Europa | No |
-| **Month-fit + season strip** | Every place shows a 12-month bar of best and shoulder months, and warns you about off-season trips | No |
-| **Hidden-gem dial** | A slider from "popular is fine" to "only true hidden gems" | No |
-| **Map** | Google Maps (or OpenStreetMap fallback) with all suggestions plotted | Optional |
-| **Stays in every price range** | Hotels grouped Backpacker / Comfort / Luxury, with ratings and one-click booking links (dates pre-filled) on Booking.com, Google Hotels and Airbnb | Optional (Google Places), falls back to OpenStreetMap |
-| **Cheapest flights** | Cheapest days to fly in your month, plus a month-by-month price comparison to find the cheapest month | Optional (Travelpayouts), falls back to pre-filled Google Flights / Skyscanner links |
-| **Local guide finder** | Licensed guides and tour offices near the destination, plus trusted platforms and tips for choosing a guide | No |
-| **Day-by-day itinerary** | AI-built with live info on festivals and closures; offline starter plan otherwise. Printable to PDF. | Optional |
-| **Budget estimator** | Daily cost × days × travellers + flights + 10% buffer | No |
-| **Saved places** | ♥ any destination; stored in your browser | No |
+**Discover**
+- Free-text "vibe" search, backed by an LLM with live web search, or an offline recommender over 74 curated destinations when no API key is configured
+- Hidden-gem slider (popular ↔ off the beaten path) and quieter alternatives to crowded places
+- Month-aware ranking with a 12-month season strip on every result
+- Map view (Google Maps, falls back to OpenStreetMap)
 
-### Phase 2: plan and travel together
+**Plan**
+- Stays grouped by budget / mid-range / luxury with pre-filled booking links
+- Cheapest fares for your month and a month-by-month price comparison
+- Local guides and tour offices near each destination
+- Day-by-day itineraries, budget estimator, typical weather and 16-day forecast
 
-| Feature | How it works | Needs a key? |
-|---|---|---|
-| **Accounts** | Sign up / sign in. Passwords are salted scrypt hashes; sessions are signed HttpOnly cookies | No |
-| **Multi-stop trips** | Add any destination to a trip, set nights per stop, reorder, and see dates for each stop | No |
-| **Route optimiser** | One click reorders stops for the shortest route (nearest-neighbour + 2-opt), with the distance and best way to travel each leg | No |
-| **Saved itineraries** | Generate a day-by-day plan for each stop and keep it with the trip | Optional (AI) |
-| **Expense tracker** | Log spending by category, split costs between travellers, compare against the planned budget | No |
-| **Settle up** | Works out who owes whom with as few payments as possible | No |
-| **Weather** | Typical weather for your month (3-year average of real measurements) plus a 16-day forecast for trips that are close | No (Open-Meteo) |
-| **Share a trip** | Read-only link for friends and family; notes and expenses stay private; can be turned off | No |
-| **Trip notes** | Private notes for booking references, visas and packing lists | No |
+**Travel**
+- Accounts and saved multi-stop trips with per-stop dates
+- One-click route optimisation for the shortest order of stops
+- Shared expenses with category totals and settle-up ("who owes whom")
+- Read-only share links and private trip notes
 
-## Run it
+![Results](docs/screenshots/results.png)
+![Trip](docs/screenshots/trip.png)
 
-```powershell
-# 1. create & activate a virtual environment (Windows)
+## Tech stack
+
+- **Backend:** Python, FastAPI, SQLModel (SQLite), httpx
+- **Frontend:** HTML, CSS and vanilla JavaScript (no build step), Leaflet / Google Maps JS
+- **APIs:** Anthropic (LLM + web search), Google Places (New), Travelpayouts, Open-Meteo, OpenStreetMap Overpass
+- **Tests:** pytest
+
+## Getting started
+
+```bash
 python -m venv .venv
-.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
-
-# 2. install packages
+source .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
-
-# 3. (optional) add your keys
-copy .env.example .env               # then edit .env
-
-# 4. start the server
+cp .env.example .env                 # optional: add API keys
 uvicorn backend.main:app --reload
 ```
 
-Open http://127.0.0.1:8000. API docs (auto-generated by FastAPI) are at http://127.0.0.1:8000/docs.
+Open http://127.0.0.1:8000. Interactive API docs are at `/docs`.
 
-Run the tests: `python -m pytest -q`
+Run the tests with `python -m pytest -q`.
 
-## Turning on the live features
+### Configuration
 
-- **AI search (Anthropic API):** run `ant auth login` (Anthropic's CLI, browser sign-in to an Anthropic Console account) **or** put `ANTHROPIC_API_KEY` in `.env`. API usage is billed to that Console account.
-- **Google Maps:** in Google Cloud Console, enable *Maps JavaScript API* and *Places API (New)*, create a key, restrict it, and put it in `GOOGLE_MAPS_API_KEY`.
-- **Flights:** sign up at Travelpayouts, connect the Aviasales program, and put your token in `TRAVELPAYOUTS_TOKEN`.
+Every integration is optional. Without a key, the app falls back to a free alternative.
 
-Accounts and trips are stored in `data/tripplanner.db` (SQLite), created on first run. For a real deployment set `SECRET_KEY` and `COOKIE_SECURE=true` in `.env`.
+| Variable | Used for | Fallback |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | LLM destination search and itineraries | Offline recommender and template itineraries |
+| `GOOGLE_MAPS_API_KEY` | Map, hotels and guides (Maps JS + Places API New) | Leaflet + OpenStreetMap |
+| `TRAVELPAYOUTS_TOKEN` | Cached fares by day and month | Pre-filled Google Flights / Skyscanner links |
+| `SECRET_KEY` | Signing session cookies | Generated into `data/secret.key` |
+| `COOKIE_SECURE` | Set to `true` when served over HTTPS | `false` |
 
-## Project layout
+Restrict the Google key by HTTP referrer, since the Maps JavaScript API runs in the browser.
+
+## Project structure
 
 ```
 backend/
-  main.py               FastAPI app: discovery routes + serves the frontend
-  config.py             reads keys from .env
-  db.py, models.py      SQLite database and tables (users, trips, stops, expenses)
-  auth.py               password hashing and login sessions
-  routers/
-    auth.py             /api/auth: sign up, sign in, sign out
-    trips.py            /api/trips: trips, stops, route optimiser, expenses, sharing
-  data/destinations.py  curated hidden-gem database + vibe synonyms
-  services/
-    vibe_engine.py      offline vibe -> destination ranking
-    ai.py               AI vibe discovery + itineraries (web search + strict JSON tools)
-    places.py           hotels & guides (Google Places / OpenStreetMap)
-    flights.py          fares (Travelpayouts) + deep links
-    itinerary.py        offline itinerary builder
-    routing.py          distances and route optimisation
-    expenses.py         expense totals and settle-up
-    weather.py          climate averages and forecast (Open-Meteo)
-frontend/
-  index.html, styles.css
-  app.js                search, results, destination drawer
-  trips.js              accounts, my trips, expenses, sharing
-tests/                  pytest tests (run offline, throwaway database)
-docs/PHASE1.md          how discovery, hotels, flights and guides work
-docs/PHASE2.md          how accounts, trips, routing, expenses and weather work
+  main.py            discovery, hotels, flights, guides and weather endpoints
+  routers/           auth and trip endpoints
+  services/          recommender, LLM client, places, flights, routing, expenses, weather
+  data/              curated destinations
+  models.py, db.py   database tables and session
+  auth.py            password hashing and sessions
+frontend/            index.html, styles.css, app.js, trips.js
+tests/
+docs/ARCHITECTURE.md
 ```
 
-## Roadmap (next phases)
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design notes.
 
-- Real in-app booking through a booking API (Duffel for flights, a hotel bed-bank)
-- Collaborative editing: invite friends to edit a trip, not just view it
-- Visa requirements and travel-safety checks per stop
-- Currency conversion for expenses in different currencies
-- Offline-friendly mobile version (PWA)
+## License
+
+MIT
