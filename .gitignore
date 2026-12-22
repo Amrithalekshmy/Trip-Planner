@@ -5,6 +5,9 @@
 .venv/
 venv/
 
+# local database and generated secret key
+/data/
+
 # Python caches
 __pycache__/
 *.pyc

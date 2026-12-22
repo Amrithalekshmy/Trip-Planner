@@ -30,6 +30,31 @@ TRAVELPAYOUTS_TOKEN = _get("TRAVELPAYOUTS_TOKEN")
 TRAVELPAYOUTS_MARKER = _get("TRAVELPAYOUTS_MARKER")  # optional affiliate id for booking links
 
 
+# Database: a local SQLite file by default (data/ is git-ignored)
+DATABASE_URL = _get("DATABASE_URL") or "sqlite:///data/tripplanner.db"
+
+# Set COOKIE_SECURE=true when the site runs on https (cookies then only travel over https)
+COOKIE_SECURE = _get("COOKIE_SECURE").lower() in ("1", "true", "yes")
+
+
+def _load_secret_key() -> str:
+    """Signs login cookies. From .env if set, otherwise generated once and kept in data/."""
+    key = _get("SECRET_KEY")
+    if key:
+        return key
+    path = ROOT / "data" / "secret.key"
+    if path.exists():
+        return path.read_text().strip()
+    import secrets
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = secrets.token_urlsafe(48)
+    path.write_text(key)
+    return key
+
+
+SECRET_KEY = _load_secret_key()
+
+
 def ai_credentials_present() -> bool:
     """API key in env, or an `ant auth login` profile on disk."""
     if ANTHROPIC_API_KEY or _get("ANTHROPIC_AUTH_TOKEN"):
