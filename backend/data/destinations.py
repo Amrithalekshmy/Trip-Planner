@@ -1,21 +1,8 @@
-"""
-Curated destination database used by the offline "vibe engine".
+"""Curated destinations for the offline recommender.
 
-Why this exists: the app must work even when no AI key is configured, and
-we deliberately bias towards beautiful-but-less-crowded places instead of
-only Paris / Goa / Bali. Each entry has:
-
-  name, country, region, lat, lng   -> where it is (for the map)
-  airport                           -> nearest useful IATA airport code (for flights)
-  vibes                             -> tags the vibe engine matches against
-  best / ok                         -> months (1-12) that are ideal / acceptable
-  crowd                             -> 1 (almost nobody) .. 5 (very touristy)
-  cost                              -> rough USD per person per day: (budget, mid, luxury)
-  twin_of                           -> a famous place this is a quieter "twin" of
-  blurb, highlights                 -> used for cards and fallback itineraries
-
-Costs and seasons are approximate guidance, not guarantees. The AI mode
-checks the live web for up-to-date details.
+Fields: vibes (tags), best/ok months (1-12), crowd (1 = quiet .. 5 = very busy),
+cost (approx. USD per person per day: budget, mid, luxury), twin_of (a well-known
+place this is a quieter alternative to). Seasons and costs are approximate.
 """
 
 
@@ -425,7 +412,7 @@ DESTINATIONS = [
       ["Dynjandi waterfall", "Látrabjarg puffin cliffs", "Rauðisandur red beach", "Hot pots at Hellulaug", "Arctic fox centre"]),
 ]
 
-# Synonyms: map everyday words people use to describe a vibe -> our tags.
+# everyday words -> vibe tags
 VIBE_SYNONYMS = {
     "beach": ["beach", "sea", "ocean", "coast", "sand", "seaside", "tropical", "sunset", "turquoise", "swim"],
     "mountains": ["mountain", "mountains", "alps", "peaks", "hills", "himalaya", "alpine", "misty", "valley", "cold"],

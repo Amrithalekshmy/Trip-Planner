@@ -1,11 +1,7 @@
-"""
-Flights: find the cheapest days to fly in a month, and compare months.
+"""Cheapest fares for a route and month (Travelpayouts / Aviasales Data API).
 
-Live prices: Travelpayouts (Aviasales) Data API, free with a token. Prices
-are cached from real searches made in the last few days, so they are
-indicative. Always confirm on the booking site.
-Without a token we still return deep links that open Google Flights,
-Skyscanner and Aviasales already filled in for that route and month.
+Prices are cached from recent searches, so they are indicative. Without a token,
+only pre-filled Google Flights / Skyscanner links are returned.
 """
 from datetime import date
 from urllib.parse import quote_plus
@@ -114,7 +110,7 @@ async def search(origin_text: str, dest_iata: str, month: int | None, currency: 
     except httpx.HTTPError as e:
         out["note"] = f"Live fare lookup failed ({e.__class__.__name__}). Use the links below."
 
-    # Month-by-month comparison: which month is cheapest to fly this route?
+    # lowest fare per month
     try:
         data = await _tp_get("grouped_prices", {"origin": o, "destination": dest_iata,
                                                 "currency": currency, "group_by": "month"})

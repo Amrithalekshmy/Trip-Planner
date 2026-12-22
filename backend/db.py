@@ -1,7 +1,4 @@
-"""
-Database setup. SQLite is a single file on disk, so there's no server to install.
-SQLModel lets us define tables as Python classes (see models.py).
-"""
+"""SQLite engine and per-request session dependency."""
 from collections.abc import Iterator
 
 from sqlmodel import Session, SQLModel, create_engine

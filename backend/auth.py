@@ -1,14 +1,4 @@
-"""
-Accounts and login sessions.
-
-Passwords: never stored as-is. We store a salted scrypt hash (Python's standard
-library). scrypt is deliberately slow, which makes guessing passwords expensive.
-
-Sessions: after login we set an HttpOnly cookie containing the user id, signed
-with SECRET_KEY by itsdangerous. JavaScript can't read it (HttpOnly), and nobody
-can forge it without the secret. SameSite=Lax stops other sites from making
-logged-in POST requests on your behalf (CSRF).
-"""
+"""Password hashing (salted scrypt) and signed, HttpOnly session cookies."""
 import hashlib
 import hmac
 import secrets

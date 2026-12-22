@@ -1,9 +1,4 @@
-"""
-Database tables.
-
-    User ──< Trip ──< TripStop      (a trip visits several places, in order)
-                  └─< Expense       (money spent during the trip)
-"""
+"""Database tables: User -> Trip -> TripStop / Expense."""
 from datetime import date, datetime, timezone
 
 from sqlalchemy import JSON, Column

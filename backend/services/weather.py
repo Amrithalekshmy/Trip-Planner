@@ -1,10 +1,4 @@
-"""
-Weather from Open-Meteo (free, no API key).
-
-- climate(): what a given month is *usually* like, averaged over the last 3 years
-  of real measurements (historical weather archive). Good for planning months ahead.
-- forecast(): day-by-day forecast, only possible up to 16 days ahead.
-"""
+"""Climate averages (last 3 years) and 16-day forecast from Open-Meteo."""
 import asyncio
 import calendar
 from datetime import date, timedelta

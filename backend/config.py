@@ -1,8 +1,4 @@
-"""
-All settings come from environment variables (or a .env file in the project root).
-Nothing secret is ever hard-coded. Copy .env.example to .env and fill in what you have.
-Every key is optional: the app still works without them, using its offline fallbacks.
-"""
+"""Settings loaded from environment variables / .env. All API keys are optional."""
 import os
 from pathlib import Path
 

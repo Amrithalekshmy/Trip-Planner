@@ -1,8 +1,4 @@
-"""
-Offline itinerary builder: used when the AI isn't available.
-Spreads a destination's highlights across the trip with sensible pacing:
-arrival day light, one big thing per day, a free day on longer trips.
-"""
+"""Template itinerary used when the LLM is unavailable."""
 from backend.data.destinations import MONTH_NAMES
 
 EVENINGS = [

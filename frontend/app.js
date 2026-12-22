@@ -1,6 +1,4 @@
-/* Wanderwise frontend: plain JavaScript, no build step.
- * Talks to the FastAPI backend under /api/*.
- */
+/* Search, results map and destination drawer. */
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
   "August", "September", "October", "November", "December"];
 const GEM_LABELS = ["", "Popular is fine", "Mostly well-known", "A mix of both", "Mostly hidden gems", "Only true hidden gems"];

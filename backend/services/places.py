@@ -1,11 +1,7 @@
-"""
-Hotels and local guides near a destination.
+"""Hotels and local guides near a destination.
 
-Primary source: Google Places API (New) - Text Search. Needs GOOGLE_MAPS_API_KEY.
-Fallback:       OpenStreetMap via the free Overpass API (no key needed).
-
-We search in three price bands so the user always sees options from
-hostels and guesthouses up to luxury resorts.
+Google Places API (New) when GOOGLE_MAPS_API_KEY is set, otherwise OpenStreetMap (Overpass).
+Hotels are searched in three price bands.
 """
 from urllib.parse import quote_plus
 

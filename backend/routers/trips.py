@@ -1,7 +1,6 @@
-"""
-Trips: a trip belongs to one user and has ordered stops and expenses.
-Every route checks ownership, so users can only see and change their own trips.
-A trip can be shared read-only through a random link token.
+"""Trips, stops, route optimisation, expenses and read-only sharing.
+
+All routes are scoped to the signed-in owner; other users get 404.
 """
 import secrets
 from datetime import date

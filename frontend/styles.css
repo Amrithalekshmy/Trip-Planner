@@ -202,7 +202,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid #9fd3c7; border-c
   .drawer { position: static; transform: none; width: 100%; height: auto; box-shadow: none; }
 }
 
-/* ================= Phase 2: accounts, trips, expenses ================= */
+/* ---------- accounts, trips, expenses ---------- */
 .drawer-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-right: 36px; }
 
 /* modal */

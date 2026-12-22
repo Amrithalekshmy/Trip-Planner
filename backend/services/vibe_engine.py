@@ -1,12 +1,6 @@
-"""
-Offline "vibe engine": turns a free-text description into tags and ranks
-our curated destinations. Used when no AI key is configured, and also
-alongside the AI results.
+"""Offline recommender: free-text description -> vibe tags -> ranked destinations.
 
-Score = how well the vibes match
-      + how good the chosen month is
-      + how well crowd level fits the user's "hidden gem" preference
-      + whether it fits the budget
+score = vibe match * 50 + month fit * 25 + crowd fit * 12 + budget fit * 8 + twin bonus * 20
 """
 import re
 

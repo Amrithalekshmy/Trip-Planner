@@ -1,25 +1,7 @@
-"""
-Trip Planner API (FastAPI).
+"""FastAPI application: discovery, hotels, flights, guides and weather endpoints.
 
-Run from the project root:
-    uvicorn backend.main:app --reload
-then open http://127.0.0.1:8000
-
-Routes ("the menu of the restaurant"):
-    GET  /api/health          is the server alive + which features are switched on
-    GET  /api/config          public settings the browser needs (e.g. Maps key)
-    POST /api/discover        vibe description -> ranked destinations
-    POST /api/itinerary       destination -> day-by-day plan
-    GET  /api/hotels          hotels near a place, grouped budget / mid / luxury
-    GET  /api/flights         cheapest flights for a route + month
-    GET  /api/guides          local guides & tour platforms near a place
-    GET  /api/destinations    the curated hidden-gem database
-    GET  /api/weather         climate for a month + short-range forecast
-
-Phase 2 (routers/):
-    /api/auth/...             sign up, log in, log out, who am I
-    /api/trips/...            saved multi-stop trips, route optimisation, expenses, sharing
-    /api/shared/{token}       read-only view of a shared trip
+Trip, account and sharing endpoints live in backend/routers/.
+Run with: uvicorn backend.main:app --reload
 """
 from contextlib import asynccontextmanager
 from datetime import date
@@ -51,7 +33,7 @@ app.include_router(trip_routes.router)
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
-# ---------- request models (pydantic validates incoming JSON for us) ----------
+# ---------- request models ----------
 class DiscoverRequest(BaseModel):
     description: str = Field(..., min_length=3, max_length=1000)
     month: int | None = Field(None, ge=1, le=12)
@@ -88,8 +70,7 @@ def health():
 
 @app.get("/api/config")
 def public_config():
-    # The Maps JavaScript key is used in the browser anyway, so it is public by nature.
-    # Protect it in Google Cloud Console with an HTTP-referrer restriction.
+    # The Maps JS key is browser-side by design; restrict it by HTTP referrer.
     return {"google_maps_key": config.GOOGLE_MAPS_API_KEY or None, "ai": config.ai_available()}
 
 

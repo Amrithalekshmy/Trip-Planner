@@ -1,13 +1,4 @@
-"""
-Expense summary and "settle up" for a group trip.
-
-Every expense is split equally between the people in `split_between`.
-Each person's balance = what they paid - their share of everything.
-Positive balance: others owe them. Negative: they owe.
-
-Settle-up uses a greedy match: the person who owes the most pays the person who is
-owed the most, repeat. This keeps the number of payments small.
-"""
+"""Expense totals, per-person balances and a greedy settle-up."""
 from collections import defaultdict
 
 

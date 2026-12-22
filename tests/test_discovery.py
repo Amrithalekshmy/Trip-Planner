@@ -1,7 +1,4 @@
-"""
-Run with:  python -m pytest -q
-These tests use the offline engine only (no API keys / no internet needed).
-"""
+"""Discovery, recommender and itinerary tests (offline)."""
 import os
 
 os.environ["AI_ENABLED"] = "false"

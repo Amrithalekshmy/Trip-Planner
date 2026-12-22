@@ -1,15 +1,4 @@
-"""
-Multi-stop route planning.
-
-Finding the perfect order of N stops is the "travelling salesman problem", which
-gets slow very fast. For trips (usually under 15 stops) a classic two-step
-heuristic gets very close to optimal instantly:
-
-  1. Nearest neighbour: from the start, always go to the closest unvisited stop.
-  2. 2-opt: repeatedly reverse a section of the route if that makes it shorter.
-
-The first stop stays fixed (it's where the traveller starts).
-"""
+"""Distances and stop ordering (nearest neighbour + 2-opt, first stop fixed)."""
 from math import asin, cos, radians, sin, sqrt
 
 

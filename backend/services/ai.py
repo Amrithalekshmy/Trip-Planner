@@ -1,15 +1,7 @@
-"""
-AI-powered features (Anthropic API):
-  1. discover(): understand a vibe description, search the live web, return
-     destinations (biased towards less-touristy gems) as structured JSON.
-  2. plan_trip(): build a day-by-day itinerary for one destination.
+"""LLM-backed destination discovery and itinerary generation (Anthropic API).
 
-How it works: we give the model two tools.
-  - web_search: a server tool that Anthropic runs, so the model can check the
-    internet for current info (seasons, festivals, closures, new places).
-  - submit_*: a tool *we* define with a strict JSON schema. The model "calls" it
-    to hand back its final answer, so we always get valid structured data
-    instead of free text we'd have to parse.
+The model gets a server-side web_search tool plus a strict-schema "submit" tool,
+so results always come back as validated JSON.
 """
 import anthropic
 

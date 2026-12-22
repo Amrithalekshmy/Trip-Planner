@@ -1,11 +1,5 @@
-/* Phase 2: accounts, saved multi-stop trips, expenses and sharing.
- * Uses helpers from app.js: $, $$, esc, money, api, state, MapView, MONTHS, TIER_LABEL, loading, q.
- *
- * Views (switched with the URL hash so the back button works):
- *   #trips          list of my trips
- *   #trip/12        one trip (route, expenses, notes)
- *   ?shared=TOKEN   read-only shared trip
- */
+/* Accounts, saved trips, expenses and sharing.
+ * Views: #trips, #trip/<id>, ?shared=<token> */
 const CATEGORY_ICON = { stay: "🏨", food: "🍜", transport: "🚌", flights: "✈️", activities: "🎟", shopping: "🛍", other: "•" };
 const tripState = { trip: null, tab: "route", map: null };
 

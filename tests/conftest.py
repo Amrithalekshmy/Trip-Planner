@@ -1,7 +1,4 @@
-"""
-Test setup: runs before any test imports the app.
-Uses a throwaway SQLite database and turns the AI off, so tests need no keys or internet.
-"""
+"""Use a temporary database and disable the LLM before the app is imported."""
 import os
 import tempfile
 from pathlib import Path
