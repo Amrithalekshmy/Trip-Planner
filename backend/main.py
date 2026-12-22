@@ -14,18 +14,40 @@ Routes ("the menu of the restaurant"):
     GET  /api/flights         cheapest flights for a route + month
     GET  /api/guides          local guides & tour platforms near a place
     GET  /api/destinations    the curated hidden-gem database
+    GET  /api/weather         climate for a month + short-range forecast
+
+Phase 2 (routers/):
+    /api/auth/...             sign up, log in, log out, who am I
+    /api/trips/...            saved multi-stop trips, route optimisation, expenses, sharing
+    /api/shared/{token}       read-only view of a shared trip
 """
+from contextlib import asynccontextmanager
+from datetime import date
+
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend import config
 from backend.data.destinations import DESTINATIONS
-from backend.services import ai, flights, itinerary, places, vibe_engine
+from backend.db import create_db
+from backend.routers import auth as auth_routes
+from backend.routers import trips as trip_routes
+from backend.services import ai, flights, itinerary, places, vibe_engine, weather
 
-app = FastAPI(title="Trip Planner", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_db()  # creates the SQLite file and tables on first run
+    yield
+
+
+app = FastAPI(title="Trip Planner", version="0.2.0", lifespan=lifespan)
+app.include_router(auth_routes.router)
+app.include_router(trip_routes.router)
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
@@ -132,6 +154,21 @@ async def guides(name: str, country: str = "", lat: float = Query(..., ge=-90, l
 async def flight_search(origin: str, destination: str = Query(..., min_length=3, max_length=3),
                         month: int | None = Query(None, ge=1, le=12), currency: str = "usd"):
     return await flights.search(origin, destination.upper(), month, currency)
+
+
+@app.get("/api/weather")
+async def weather_info(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180),
+                       month: int | None = Query(None, ge=1, le=12), start_date: date | None = None,
+                       days: int = Query(7, ge=1, le=30)):
+    out = {"climate": None, "forecast": [], "month": month, "note": None}
+    try:
+        if month:
+            out["climate"] = await weather.climate(lat, lng, month)
+        if start_date:
+            out["forecast"] = await weather.forecast(lat, lng, start_date, days)
+    except httpx.HTTPError as e:
+        out["note"] = f"Weather service unavailable ({e.__class__.__name__})."
+    return out
 
 
 # Serve the website itself. Mounted last so /api/* routes win.
