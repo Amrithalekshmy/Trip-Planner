@@ -125,6 +125,21 @@ class MapView {
   }
 
   resize() { if (this.kind === "leaflet") this.map.invalidateSize(); }
+
+  /* Draw a line through the points in order (multi-stop trip route). */
+  drawRoute(points) {
+    if (this.route) { this.kind === "google" ? this.route.setMap(null) : this.route.remove(); this.route = null; }
+    const path = points.filter((p) => isFinite(p.lat) && isFinite(p.lng));
+    if (path.length < 2) return;
+    if (this.kind === "google") {
+      this.route = new google.maps.Polyline({
+        path: path.map((p) => ({ lat: p.lat, lng: p.lng })), map: this.map, geodesic: true,
+        strokeColor: "#0f6e64", strokeOpacity: 0.85, strokeWeight: 3,
+      });
+    } else {
+      this.route = L.polyline(path.map((p) => [p.lat, p.lng]), { color: "#0f6e64", weight: 3, opacity: 0.85, dashArray: "6 6" }).addTo(this.map);
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -162,6 +177,7 @@ async function init() {
   $$(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
   $("#saved-btn").addEventListener("click", showSaved);
   updateSavedCount();
+  if (window.initTrips) initTrips();
 
   try {
     const [cfg, health] = await Promise.all([api("/api/config"), api("/api/health")]);
@@ -303,7 +319,8 @@ function openDrawer(d) {
   state.cache[d.id] = state.cache[d.id] || {};
   $$(".card").forEach((c) => c.classList.toggle("active", state.results[+c.dataset.i] === d));
   $("#drawer-head").innerHTML = `
-    <h2>${esc(d.name)}</h2>
+    <div class="drawer-title"><h2>${esc(d.name)}</h2>
+      <button class="small-btn primary" type="button" onclick="openAddToTrip(state.selected)">＋ Add to trip</button></div>
     <div class="where">${esc(d.region ? d.region + ", " : "")}${esc(d.country)} · nearest airport <strong>${esc(d.airport)}</strong></div>
     <p>${esc(d.blurb)}</p>
     ${seasonStrip(d, (state.query || {}).month)}
@@ -322,7 +339,7 @@ function closeDrawer() {
 
 function showTab(name) {
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
-  ({ plan: renderPlan, stays: renderStays, flights: renderFlights, guides: renderGuides, budget: renderBudget })[name]();
+  ({ plan: renderPlan, weather: renderWeather, stays: renderStays, flights: renderFlights, guides: renderGuides, budget: renderBudget })[name]();
 }
 
 const loading = (msg) => `<div class="loading"><div class="spinner"></div>${esc(msg)}</div>`;
@@ -366,6 +383,40 @@ async function renderPlan() {
     <div class="box"><h4>🧭 Guides</h4>${esc(p.guides)}</div>
     <div class="box"><h4>💡 Local tips</h4><ul>${(p.local_tips || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
     <div class="box"><h4>🎒 Pack</h4><ul>${(p.packing || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
+}
+
+/* ---------- Weather ---------- */
+async function renderWeather() {
+  const d = state.selected, c = state.cache[d.id], box = $("#tab-content");
+  const month = q().month;
+  const [start] = defaultDates();
+  if (!c.weather) {
+    box.innerHTML = loading("Checking the climate and forecast…");
+    try {
+      const params = { lat: d.lat, lng: d.lng, start_date: start, days: q().days || 6 };
+      if (month) params.month = month;
+      c.weather = await api("/api/weather?" + new URLSearchParams(params));
+    } catch (e) { box.innerHTML = `<div class="alert">${esc(e.message)}</div>`; return; }
+  }
+  if (state.selected !== d || !$(".tab.active[data-tab=weather]")) return;
+  box.innerHTML = weatherHtml(c.weather, month);
+}
+
+function weatherHtml(w, month) {
+  const cl = w.climate;
+  return `
+    ${w.note ? `<div class="alert">${esc(w.note)}</div>` : ""}
+    ${cl ? `<div class="climate">
+        <div class="climate-big">${Math.round(cl.avg_high_c)}°<small>/${cl.avg_low_c != null ? Math.round(cl.avg_low_c) : "?"}°C</small></div>
+        <div><strong>Typical ${esc(MONTHS[month - 1])}</strong><br>${esc(cl.verdict)}
+          <div class="muted">≈ ${cl.rainy_days} rainy days · ${cl.rain_mm_month} mm rain · averaged over the last ${cl.years} years</div></div>
+      </div>` : month ? "" : `<p class="muted">Pick a travel month in the search to see what the weather is usually like.</p>`}
+    ${w.forecast && w.forecast.length ? `<div class="tier-title">Forecast for your dates</div>
+      <div class="forecast">${w.forecast.map((f) => `<div class="fday"><div class="muted">${new Date(f.date).toLocaleDateString(undefined, { weekday: "short", day: "numeric" })}</div>
+        <div class="ficon">${f.icon}</div><strong>${Math.round(f.high_c)}°</strong> <span class="muted">${Math.round(f.low_c)}°</span>
+        <div class="muted">${f.rain_chance != null ? f.rain_chance + "% rain" : ""}</div></div>`).join("")}</div>`
+      : `<p class="muted">A day-by-day forecast appears when your trip is within 16 days.</p>`}
+    <p class="muted">Weather data: Open-Meteo.</p>`;
 }
 
 /* ---------- Stays ---------- */
@@ -538,4 +589,4 @@ function showSaved() {
   $("#mode-badge").textContent = "♥ Saved";
 }
 
-init();
+document.addEventListener("DOMContentLoaded", init);

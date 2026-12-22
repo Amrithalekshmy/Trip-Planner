@@ -15,6 +15,8 @@
     <a class="logo" href="/">wander<span>wise</span></a>
     <div id="feature-pills" class="pills" aria-label="Live features"></div>
     <button id="saved-btn" class="ghost-btn" type="button">♥ Saved <span id="saved-count">0</span></button>
+    <button id="trips-btn" class="ghost-btn" type="button">🧳 My trips</button>
+    <button id="account-btn" class="ghost-btn" type="button">Sign in</button>
   </header>
 
   <section class="hero">
@@ -76,6 +78,7 @@
       <div id="drawer-head"></div>
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="plan">🗓 Plan</button>
+        <button class="tab" data-tab="weather">🌤 Weather</button>
         <button class="tab" data-tab="stays">🏨 Stays</button>
         <button class="tab" data-tab="flights">✈️ Flights</button>
         <button class="tab" data-tab="guides">🧭 Guides</button>
@@ -86,11 +89,23 @@
   </aside>
   <div id="scrim" class="scrim"></div>
 
+  <!-- Phase 2: my trips -->
+  <section id="trips-view" class="trips-view hidden"></section>
+
+  <!-- Modal (sign in, add to trip, new trip) -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="close-btn" type="button" onclick="closeModal()" aria-label="Close">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
   <footer class="footer">
     Prices and seasons are guidance. Always confirm on the booking site. Map data © Google / OpenStreetMap contributors.
   </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
+  <script src="trips.js"></script>
 </body>
 </html>
