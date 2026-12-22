@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wanderwise · Trips by vibe, not by guidebook</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="/">wander<span>wise</span></a>
+    <div id="feature-pills" class="pills" aria-label="Live features"></div>
+    <button id="saved-btn" class="ghost-btn" type="button">♥ Saved <span id="saved-count">0</span></button>
+  </header>
+
+  <section class="hero">
+    <h1>Tell us the <em>feeling</em>.<br />We'll find the place.</h1>
+    <p class="sub">Describe the trip you're dreaming of in your own words. We look past the usual hotspots to find places that match your vibe and are actually at their best in your month.</p>
+
+    <form id="search-form" class="search-card" autocomplete="off">
+      <label for="description" class="sr-only">Describe your ideal trip</label>
+      <textarea id="description" rows="3" required
+        placeholder="e.g. misty mountains, cosy cafés, slow mornings, no crowds, good food…"></textarea>
+      <div class="chips" id="example-chips"></div>
+
+      <div class="controls">
+        <label>Month
+          <select id="month"></select>
+        </label>
+        <label>Days
+          <input id="days" type="number" min="1" max="30" value="6" />
+        </label>
+        <label>Travellers
+          <input id="travelers" type="number" min="1" max="20" value="2" />
+        </label>
+        <label>Flying from
+          <input id="origin" type="text" placeholder="City or airport (e.g. Delhi, LHR)" />
+        </label>
+        <fieldset class="segmented" aria-label="Budget">
+          <legend>Budget</legend>
+          <input type="radio" name="budget" id="b-budget" value="budget" /><label for="b-budget">Backpacker</label>
+          <input type="radio" name="budget" id="b-mid" value="mid" checked /><label for="b-mid">Comfort</label>
+          <input type="radio" name="budget" id="b-luxury" value="luxury" /><label for="b-luxury">Luxury</label>
+        </fieldset>
+        <label class="slider">Popular ↔ Hidden gems
+          <input id="gem" type="range" min="1" max="5" value="4" />
+          <span id="gem-label">Mostly hidden gems</span>
+        </label>
+      </div>
+      <button class="primary-btn" type="submit" id="search-btn">Find my places →</button>
+    </form>
+  </section>
+
+  <main id="results" class="results hidden">
+    <div class="results-head">
+      <div>
+        <h2>Places that match your vibe</h2>
+        <p id="interpretation" class="interpretation"></p>
+      </div>
+      <span id="mode-badge" class="badge"></span>
+    </div>
+    <div class="results-grid">
+      <div id="cards" class="cards"></div>
+      <div class="map-wrap"><div id="map"></div></div>
+    </div>
+  </main>
+
+  <!-- Destination detail drawer -->
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-inner">
+      <button id="drawer-close" class="close-btn" aria-label="Close">×</button>
+      <div id="drawer-head"></div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="plan">🗓 Plan</button>
+        <button class="tab" data-tab="stays">🏨 Stays</button>
+        <button class="tab" data-tab="flights">✈️ Flights</button>
+        <button class="tab" data-tab="guides">🧭 Guides</button>
+        <button class="tab" data-tab="budget">💰 Budget</button>
+      </nav>
+      <div id="tab-content" class="tab-content"></div>
+    </div>
+  </aside>
+  <div id="scrim" class="scrim"></div>
+
+  <footer class="footer">
+    Prices and seasons are guidance. Always confirm on the booking site. Map data © Google / OpenStreetMap contributors.
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
