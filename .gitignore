@@ -1,0 +1,21 @@
+# secrets: never commit real keys
+.env
+
+# virtual environments (Windows .venv and the older Linux venv)
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# personal / local-only files
+.claude/settings.local.json
+notes.txt
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
