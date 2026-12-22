@@ -1,0 +1,311 @@
+"""
+Trips: a trip belongs to one user and has ordered stops and expenses.
+Every route checks ownership, so users can only see and change their own trips.
+A trip can be shared read-only through a random link token.
+"""
+import secrets
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlmodel import Session, select
+
+from backend.auth import current_user
+from backend.db import get_session
+from backend.models import Expense, Trip, TripStop, User, now
+from backend.services import expenses as expense_service
+from backend.services import routing
+
+router = APIRouter(prefix="/api", tags=["trips"])
+
+CATEGORIES = ["stay", "food", "transport", "flights", "activities", "shopping", "other"]
+
+
+# ---------- input models ----------
+class TripIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    start_date: date | None = None
+    travelers: int = Field(2, ge=1, le=20)
+    budget_tier: str = Field("mid", pattern="^(budget|mid|luxury)$")
+    currency: str = Field("USD", min_length=3, max_length=3)
+    members: list[str] | None = None
+
+
+class TripPatch(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=120)
+    start_date: date | None = None
+    travelers: int | None = Field(None, ge=1, le=20)
+    budget_tier: str | None = Field(None, pattern="^(budget|mid|luxury)$")
+    notes: str | None = Field(None, max_length=10_000)
+    members: list[str] | None = None
+
+
+class StopIn(BaseModel):
+    destination: dict
+    nights: int = Field(2, ge=0, le=60)
+
+
+class StopPatch(BaseModel):
+    nights: int | None = Field(None, ge=0, le=60)
+    position: int | None = Field(None, ge=0)
+    itinerary: dict | None = None
+
+
+class ExpenseIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    amount: float = Field(..., gt=0, le=1_000_000)
+    category: str = "other"
+    paid_by: str = Field(..., min_length=1, max_length=60)
+    split_between: list[str] = []
+    spent_on: date | None = None
+
+
+# ---------- helpers ----------
+def own_trip(trip_id: int, user: User, session: Session) -> Trip:
+    trip = session.get(Trip, trip_id)
+    if not trip or trip.owner_id != user.id:
+        raise HTTPException(404, "Trip not found.")
+    return trip
+
+
+def stops_of(trip: Trip, session: Session) -> list[TripStop]:
+    return list(session.exec(select(TripStop).where(TripStop.trip_id == trip.id).order_by(TripStop.position)))
+
+
+def renumber(stops: list[TripStop], session: Session) -> None:
+    for i, s in enumerate(stops):
+        s.position = i
+        session.add(s)
+
+
+def planned_cost(trip: Trip, stops: list[TripStop]) -> float:
+    """Daily-cost estimate x nights x travellers, summed over stops."""
+    total = 0.0
+    for s in stops:
+        daily = (s.data.get("cost") or {}).get(trip.budget_tier) or 0
+        total += daily * max(s.nights, 1) * trip.travelers
+    return total
+
+
+def serialize(trip: Trip, session: Session, include_expenses: bool = True) -> dict:
+    stops = stops_of(trip, session)
+    pts = [(s.lat, s.lng) for s in stops]
+    leg_km = routing.legs(pts)
+    out = {
+        "id": trip.id, "title": trip.title, "start_date": trip.start_date, "travelers": trip.travelers,
+        "budget_tier": trip.budget_tier, "currency": trip.currency, "notes": trip.notes,
+        "members": trip.members, "share_token": trip.share_token if include_expenses else None,
+        "updated_at": trip.updated_at,
+        "total_nights": sum(s.nights for s in stops),
+        "total_km": round(sum(leg_km), 1),
+        "planned_cost": round(planned_cost(trip, stops), 2),
+        "stops": [{
+            "id": s.id, "position": s.position, "name": s.name, "country": s.country, "lat": s.lat, "lng": s.lng,
+            "airport": s.airport, "nights": s.nights, "data": s.data, "itinerary": s.itinerary,
+            "next_leg_km": leg_km[i] if i < len(leg_km) else None,
+            "next_leg_hint": routing.travel_hint(leg_km[i]) if i < len(leg_km) else None,
+        } for i, s in enumerate(stops)],
+    }
+    if include_expenses:
+        exps = list(session.exec(select(Expense).where(Expense.trip_id == trip.id).order_by(Expense.created_at)))
+        out["expenses"] = [e.model_dump() for e in exps]
+        out["expense_summary"] = expense_service.summarize(exps, trip.members, out["planned_cost"])
+        out["categories"] = CATEGORIES
+    return out
+
+
+def touch(trip: Trip, session: Session) -> None:
+    trip.updated_at = now()
+    session.add(trip)
+
+
+# ---------- trips ----------
+@router.get("/trips")
+def list_trips(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    trips = session.exec(select(Trip).where(Trip.owner_id == user.id).order_by(Trip.updated_at.desc()))
+    result = []
+    for t in trips:
+        stops = stops_of(t, session)
+        result.append({"id": t.id, "title": t.title, "start_date": t.start_date, "travelers": t.travelers,
+                       "stops": [s.name for s in stops], "total_nights": sum(s.nights for s in stops),
+                       "cover": stops[0].data.get("blurb", "") if stops else "", "updated_at": t.updated_at})
+    return result
+
+
+@router.post("/trips", status_code=201)
+def create_trip(body: TripIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    members = [m.strip() for m in (body.members or []) if m.strip()] or [user.name]
+    trip = Trip(owner_id=user.id, title=body.title.strip(), start_date=body.start_date, travelers=body.travelers,
+                budget_tier=body.budget_tier, currency=body.currency.upper(), members=members)
+    session.add(trip)
+    session.commit()
+    session.refresh(trip)
+    return serialize(trip, session)
+
+
+@router.get("/trips/{trip_id}")
+def get_trip(trip_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    return serialize(own_trip(trip_id, user, session), session)
+
+
+@router.patch("/trips/{trip_id}")
+def update_trip(trip_id: int, body: TripPatch, user: User = Depends(current_user),
+                session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    changes = body.model_dump(exclude_unset=True)
+    if "members" in changes:
+        changes["members"] = [m.strip() for m in changes["members"] or [] if m.strip()] or [user.name]
+    for k, v in changes.items():
+        setattr(trip, k, v)
+    touch(trip, session)
+    session.commit()
+    return serialize(trip, session)
+
+
+@router.delete("/trips/{trip_id}")
+def delete_trip(trip_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    for model in (TripStop, Expense):
+        for row in session.exec(select(model).where(model.trip_id == trip.id)):
+            session.delete(row)
+    session.delete(trip)
+    session.commit()
+    return {"ok": True}
+
+
+# ---------- stops ----------
+@router.post("/trips/{trip_id}/stops", status_code=201)
+def add_stop(trip_id: int, body: StopIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    d = body.destination
+    try:
+        lat, lng = float(d["lat"]), float(d["lng"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "destination needs name, lat and lng")
+    if not d.get("name"):
+        raise HTTPException(400, "destination needs a name")
+    stop = TripStop(trip_id=trip.id, position=len(stops_of(trip, session)), name=str(d["name"])[:120],
+                    country=str(d.get("country", ""))[:80], lat=lat, lng=lng, airport=str(d.get("airport", ""))[:3],
+                    nights=body.nights, data=d)
+    session.add(stop)
+    touch(trip, session)
+    session.commit()
+    return serialize(trip, session)
+
+
+@router.patch("/trips/{trip_id}/stops/{stop_id}")
+def update_stop(trip_id: int, stop_id: int, body: StopPatch, user: User = Depends(current_user),
+                session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    stops = stops_of(trip, session)
+    stop = next((s for s in stops if s.id == stop_id), None)
+    if not stop:
+        raise HTTPException(404, "Stop not found.")
+    if body.nights is not None:
+        stop.nights = body.nights
+    if body.itinerary is not None:
+        stop.itinerary = body.itinerary
+    if body.position is not None:
+        stops.remove(stop)
+        stops.insert(min(body.position, len(stops)), stop)
+        renumber(stops, session)
+    session.add(stop)
+    touch(trip, session)
+    session.commit()
+    return serialize(trip, session)
+
+
+@router.delete("/trips/{trip_id}/stops/{stop_id}")
+def delete_stop(trip_id: int, stop_id: int, user: User = Depends(current_user),
+                session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    stops = stops_of(trip, session)
+    stop = next((s for s in stops if s.id == stop_id), None)
+    if not stop:
+        raise HTTPException(404, "Stop not found.")
+    stops.remove(stop)
+    session.delete(stop)
+    renumber(stops, session)
+    touch(trip, session)
+    session.commit()
+    return serialize(trip, session)
+
+
+@router.post("/trips/{trip_id}/optimize")
+def optimize_route(trip_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Reorder stops (keeping the first one) to minimise total travel distance."""
+    trip = own_trip(trip_id, user, session)
+    stops = stops_of(trip, session)
+    pts = [(s.lat, s.lng) for s in stops]
+    before = routing.route_length(pts, list(range(len(pts))))
+    order = routing.optimize_order(pts)
+    after = routing.route_length(pts, order)
+    renumber([stops[i] for i in order], session)
+    touch(trip, session)
+    session.commit()
+    result = serialize(trip, session)
+    result["optimized"] = {"before_km": round(before, 1), "after_km": round(after, 1),
+                           "saved_km": round(before - after, 1)}
+    return result
+
+
+# ---------- expenses ----------
+@router.post("/trips/{trip_id}/expenses", status_code=201)
+def add_expense(trip_id: int, body: ExpenseIn, user: User = Depends(current_user),
+                session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    if body.category not in CATEGORIES:
+        raise HTTPException(400, f"category must be one of {CATEGORIES}")
+    split = [p for p in body.split_between if p in trip.members] or trip.members
+    if body.paid_by not in trip.members:
+        raise HTTPException(400, "paid_by must be one of the trip members")
+    session.add(Expense(trip_id=trip.id, title=body.title.strip(), amount=round(body.amount, 2),
+                        category=body.category, paid_by=body.paid_by, split_between=split, spent_on=body.spent_on))
+    touch(trip, session)
+    session.commit()
+    return serialize(trip, session)
+
+
+@router.delete("/trips/{trip_id}/expenses/{expense_id}")
+def delete_expense(trip_id: int, expense_id: int, user: User = Depends(current_user),
+                   session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    exp = session.get(Expense, expense_id)
+    if not exp or exp.trip_id != trip.id:
+        raise HTTPException(404, "Expense not found.")
+    session.delete(exp)
+    touch(trip, session)
+    session.commit()
+    return serialize(trip, session)
+
+
+# ---------- sharing ----------
+@router.post("/trips/{trip_id}/share")
+def share_trip(trip_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    if not trip.share_token:
+        trip.share_token = secrets.token_urlsafe(16)  # unguessable
+        session.add(trip)
+        session.commit()
+    return {"share_token": trip.share_token}
+
+
+@router.delete("/trips/{trip_id}/share")
+def unshare_trip(trip_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    trip = own_trip(trip_id, user, session)
+    trip.share_token = None
+    session.add(trip)
+    session.commit()
+    return {"ok": True}
+
+
+@router.get("/shared/{token}")
+def view_shared(token: str, session: Session = Depends(get_session)):
+    """Public, read-only view. Expenses and notes stay private."""
+    trip = session.exec(select(Trip).where(Trip.share_token == token)).first()
+    if not trip:
+        raise HTTPException(404, "This share link is invalid or was turned off.")
+    data = serialize(trip, session, include_expenses=False)
+    data.pop("notes", None)
+    data["read_only"] = True
+    return data
