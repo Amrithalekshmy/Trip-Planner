@@ -2,7 +2,7 @@
 
 Describe the trip you're dreaming of in your own words, e.g. *"misty mountains, cosy cafés, no crowds"* or *"like Santorini but quieter and cheaper"*. Wanderwise finds places that match that feeling **and** are at their best in the month you're travelling. It looks well beyond the usual Paris / Goa / Bali list.
 
-> Phase 1. Built with FastAPI (Python) + plain HTML/CSS/JS. No build step.
+> Built with FastAPI (Python), SQLite and plain HTML/CSS/JS. No build step.
 
 ## Features
 
@@ -20,6 +20,20 @@ Describe the trip you're dreaming of in your own words, e.g. *"misty mountains, 
 | **Day-by-day itinerary** | AI-built with live info on festivals and closures; offline starter plan otherwise. Printable to PDF. | Optional |
 | **Budget estimator** | Daily cost × days × travellers + flights + 10% buffer | No |
 | **Saved places** | ♥ any destination; stored in your browser | No |
+
+### Phase 2: plan and travel together
+
+| Feature | How it works | Needs a key? |
+|---|---|---|
+| **Accounts** | Sign up / sign in. Passwords are salted scrypt hashes; sessions are signed HttpOnly cookies | No |
+| **Multi-stop trips** | Add any destination to a trip, set nights per stop, reorder, and see dates for each stop | No |
+| **Route optimiser** | One click reorders stops for the shortest route (nearest-neighbour + 2-opt), with the distance and best way to travel each leg | No |
+| **Saved itineraries** | Generate a day-by-day plan for each stop and keep it with the trip | Optional (AI) |
+| **Expense tracker** | Log spending by category, split costs between travellers, compare against the planned budget | No |
+| **Settle up** | Works out who owes whom with as few payments as possible | No |
+| **Weather** | Typical weather for your month (3-year average of real measurements) plus a 16-day forecast for trips that are close | No (Open-Meteo) |
+| **Share a trip** | Read-only link for friends and family; notes and expenses stay private; can be turned off | No |
+| **Trip notes** | Private notes for booking references, visas and packing lists | No |
 
 ## Run it
 
@@ -48,12 +62,19 @@ Run the tests: `python -m pytest -q`
 - **Google Maps:** in Google Cloud Console, enable *Maps JavaScript API* and *Places API (New)*, create a key, restrict it, and put it in `GOOGLE_MAPS_API_KEY`.
 - **Flights:** sign up at Travelpayouts, connect the Aviasales program, and put your token in `TRAVELPAYOUTS_TOKEN`.
 
+Accounts and trips are stored in `data/tripplanner.db` (SQLite), created on first run. For a real deployment set `SECRET_KEY` and `COOKIE_SECURE=true` in `.env`.
+
 ## Project layout
 
 ```
 backend/
-  main.py               FastAPI app: all /api routes + serves the frontend
+  main.py               FastAPI app: discovery routes + serves the frontend
   config.py             reads keys from .env
+  db.py, models.py      SQLite database and tables (users, trips, stops, expenses)
+  auth.py               password hashing and login sessions
+  routers/
+    auth.py             /api/auth: sign up, sign in, sign out
+    trips.py            /api/trips: trips, stops, route optimiser, expenses, sharing
   data/destinations.py  curated hidden-gem database + vibe synonyms
   services/
     vibe_engine.py      offline vibe -> destination ranking
@@ -61,15 +82,22 @@ backend/
     places.py           hotels & guides (Google Places / OpenStreetMap)
     flights.py          fares (Travelpayouts) + deep links
     itinerary.py        offline itinerary builder
-frontend/               index.html, styles.css, app.js
-tests/                  pytest tests (run offline)
-docs/PHASE1.md          detailed explanation of how everything works
+    routing.py          distances and route optimisation
+    expenses.py         expense totals and settle-up
+    weather.py          climate averages and forecast (Open-Meteo)
+frontend/
+  index.html, styles.css
+  app.js                search, results, destination drawer
+  trips.js              accounts, my trips, expenses, sharing
+tests/                  pytest tests (run offline, throwaway database)
+docs/PHASE1.md          how discovery, hotels, flights and guides work
+docs/PHASE2.md          how accounts, trips, routing, expenses and weather work
 ```
 
 ## Roadmap (next phases)
 
-- User accounts and shared trips (collaborative editing)
-- Real in-app booking through an affiliate/booking API (Duffel for flights, a hotel bed-bank)
-- Trip expense tracker during travel
-- Weather and crowd forecast per day, visa and safety checks
-- Route optimisation between multiple destinations (multi-stop trips)
+- Real in-app booking through a booking API (Duffel for flights, a hotel bed-bank)
+- Collaborative editing: invite friends to edit a trip, not just view it
+- Visa requirements and travel-safety checks per stop
+- Currency conversion for expenses in different currencies
+- Offline-friendly mobile version (PWA)
