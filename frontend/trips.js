@@ -276,6 +276,7 @@ function renderTrip() {
         <nav class="tabs">
           <button class="tab ${tripState.tab === "route" ? "active" : ""}" data-ttab="route" type="button">🗺 Route & plan</button>
           ${ro ? "" : `<button class="tab ${tripState.tab === "expenses" ? "active" : ""}" data-ttab="expenses" type="button">💸 Expenses</button>
+          <button class="tab ${tripState.tab === "visa" ? "active" : ""}" data-ttab="visa" type="button">🛂 Visa & safety</button>
           <button class="tab ${tripState.tab === "notes" ? "active" : ""}" data-ttab="notes" type="button">📝 Notes</button>`}
         </nav>
         <div id="trip-tab"></div>
@@ -285,7 +286,7 @@ function renderTrip() {
 
   $$("[data-ttab]").forEach((b) => (b.onclick = () => { tripState.tab = b.dataset.ttab; renderTrip(); }));
   if (!ro) bindTripHeader(t);
-  ({ route: renderRouteTab, expenses: renderExpensesTab, notes: renderNotesTab })[ro ? "route" : tripState.tab]();
+  ({ route: renderRouteTab, expenses: renderExpensesTab, visa: renderVisaTab, notes: renderNotesTab })[ro ? "route" : tripState.tab]();
   drawTripMap(t);
 }
 
@@ -479,6 +480,47 @@ function renderExpensesTab() {
       currency: f.get("currency"), paid_by: f.get("paid_by"), split_between: f.getAll("split") });
   };
   $$("[data-del]").forEach((b) => (b.onclick = () => tripCall(`/expenses/${b.dataset.del}`, "DELETE")));
+}
+
+/* ---------- visa & safety tab ---------- */
+const VISA_STYLE = { free: "ok", home: "ok", easy: "warn", required: "bad", blocked: "bad", unknown: "" };
+const ADVISORY_STYLE = { 1: "ok", 2: "warn", 3: "bad", 4: "bad" };
+
+async function renderVisaTab() {
+  const t = tripState.trip, box = $("#trip-tab");
+  const countries = [...new Set(t.stops.map((s) => s.country).filter(Boolean))];
+  if (!countries.length) { box.innerHTML = `<div class="empty"><p>Add some stops to see visa rules and safety levels.</p></div>`; return; }
+  if (!tripState.passports) tripState.passports = await api("/api/passports").catch(() => []);
+  const passport = localStorage.getItem("passport") || "";
+  box.innerHTML = `
+    <div class="controls visa-controls"><label>Your passport
+      <select id="passport"><option value="">Choose a country…</option>${tripState.passports.map((p) =>
+        `<option value="${p.code}" ${p.code === passport ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
+    <div id="visa-list">${passport ? loading("Checking entry rules…") : `<p class="muted">Pick your passport to see what you need for each country.</p>`}</div>`;
+  $("#passport").onchange = (e) => { localStorage.setItem("passport", e.target.value); renderVisaTab(); };
+  if (!passport) return;
+
+  const params = new URLSearchParams({ passport });
+  countries.forEach((c) => params.append("countries", c));
+  let info;
+  try { info = await api(`/api/travel-info?${params}`); }
+  catch { $("#visa-list").innerHTML = `<div class="alert">Couldn't load entry rules right now.</div>`; return; }
+  if (tripState.tab !== "visa") return;  // user switched tabs while loading
+
+  $("#visa-list").innerHTML = `
+    ${info.notes.map((n) => `<div class="alert">${esc(n)}</div>`).join("")}
+    <div class="list">${info.countries.map((c) => `
+      <div class="item visa-item">
+        <div class="name">${esc(c.country)}</div>
+        <div class="visa-tags">
+          <span class="tag-status ${VISA_STYLE[c.visa?.kind] ?? ""}">🛂 ${c.visa ? esc(c.visa.label) : "No visa data"}</span>
+          ${c.advisory ? `<a class="tag-status ${ADVISORY_STYLE[c.advisory.level]}" href="${esc(c.advisory.link)}" target="_blank" rel="noopener"
+              title="US State Department advisory, updated ${esc(c.advisory.updated)}">⚠️ Level ${c.advisory.level}: ${esc(c.advisory.label)}</a>`
+            : `<span class="tag-status">No advisory listed</span>`}
+        </div>
+      </div>`).join("")}</div>
+    <p class="muted">Visa rules: Passport Index dataset. Safety levels: US State Department (written for US citizens).
+      Rules change, so confirm with the embassy or your government's travel advice before booking.</p>`;
 }
 
 /* ---------- notes tab ---------- */

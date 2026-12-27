@@ -279,6 +279,14 @@ button.item.pick:hover { border-color: #cfe5df; }
 .progress span.over { background: var(--bad); }
 .exp-form { display: grid; grid-template-columns: 2fr 1.4fr 1fr 1fr; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 16px 0; }
 .exp-form input, .exp-form select { font: 14px var(--sans); padding: 9px 10px; border-radius: 8px; border: 1.5px solid var(--line); background: #fff; min-width: 0; }
+.visa-controls { grid-template-columns: minmax(0, 320px); margin-bottom: 12px; }
+.visa-item { flex-direction: column; align-items: flex-start; gap: 8px; }
+.visa-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-status { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #f0ede6; color: var(--ink); text-decoration: none; }
+.tag-status.ok { background: #e3f3ea; color: #1d6b3f; }
+.tag-status.warn { background: #fdf1dc; color: #8a5a00; }
+.tag-status.bad { background: #fbe4e1; color: #a33a2c; }
+a.tag-status:hover { text-decoration: underline; }
 .shared-badge { display: inline-block; font-size: 12px; font-weight: 600; color: #0f6e64; background: #e6f2ef; padding: 3px 8px; border-radius: 999px; margin-bottom: 6px; }
 .exp-form .amount-field { display: flex; gap: 4px; min-width: 0; }
 .exp-form .amount-field input { flex: 1; }
