@@ -1,4 +1,4 @@
-"""Accounts, trips, route optimisation, expenses, sharing and weather."""
+"""Accounts, trips, route optimisation, expenses, sharing, weather and visas."""
 import asyncio
 import uuid
 
@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from backend.auth import hash_password, verify_password
 from backend.data.destinations import DESTINATIONS
 from backend.main import app
-from backend.services import currency, expenses, routing, weather
+from backend.services import currency, expenses, routing, travel_info, weather
 
 
 def new_user(name="Asha"):
@@ -279,3 +279,58 @@ def test_forecast_skipped_for_far_future():
     from datetime import date, timedelta
     far = date.today() + timedelta(days=60)
     assert asyncio.run(weather.forecast(0, 0, far, 5)) == []
+
+
+# ---------- visas and advisories ----------
+VISA_CSV = """Passport,Destination,Requirement
+IN,AL,e-visa
+IN,ME,visa required
+IN,LK,visa on arrival
+IN,IN,-1
+GB,ME,90
+"""
+ADVISORY_FEED = [
+    {"Title": "Albania - Level 2: Exercise Increased Caution", "Link": "https://example.org/al", "Updated": "2026-08-25T20:00:00-04:00"},
+    {"Title": "Mexico Travel Advisory - Level 2: Exercise Increased Caution", "Link": "https://example.org/mx"},
+    {"Title": "Cabo Verde - Level 1: Exercise Normal Precautions", "Link": "https://example.org/cv"},
+    {"Title": "Some notice without a level"},
+]
+
+
+def test_visa_requirement_labels():
+    assert travel_info.describe_requirement("90") == {"label": "Visa-free for 90 days", "kind": "free", "days": 90}
+    assert travel_info.describe_requirement("e-visa")["kind"] == "easy"
+    assert travel_info.describe_requirement("visa required")["kind"] == "required"
+    assert travel_info.describe_requirement("-1")["kind"] == "home"
+
+
+def test_advisory_names_are_normalised():
+    adv = travel_info.parse_advisories(ADVISORY_FEED)
+    assert adv["Albania"]["level"] == 2 and adv["Albania"]["updated"] == "2026-08-25"
+    assert adv["Mexico"]["level"] == 2
+    assert adv["Cape Verde"]["label"] == "Exercise normal precautions"
+    assert len(adv) == 3
+
+
+def test_travel_info_endpoint(monkeypatch):
+    monkeypatch.setattr(travel_info, "_visa", travel_info.parse_visa_csv(VISA_CSV))
+    monkeypatch.setattr(travel_info, "_advisories", (10**12, travel_info.parse_advisories(ADVISORY_FEED)))
+    r = TestClient(app).get("/api/travel-info", params=[("passport", "in"), ("countries", "Albania"),
+                                                         ("countries", "Montenegro"), ("countries", "Atlantis")]).json()
+    assert r["passport"] == "IN"
+    al, me, atlantis = r["countries"]
+    assert al["visa"]["kind"] == "easy" and al["advisory"]["level"] == 2
+    assert me["visa"]["kind"] == "required" and me["advisory"] is None
+    assert atlantis["visa"] is None
+    assert TestClient(app).get("/api/travel-info", params={"passport": "IND", "countries": "Albania"}).status_code == 422
+
+
+def test_travel_info_reports_unavailable_sources(monkeypatch):
+    def down(*a, **k):
+        raise travel_info.SourceUnavailable("Visa data is unavailable right now.")
+    monkeypatch.setattr(travel_info, "_visa", None)
+    monkeypatch.setattr(travel_info, "_load_passport_csv", down)
+    monkeypatch.setattr(travel_info, "_advisories", (10**12, {}))
+    r = travel_info.lookup("IN", ["Albania"])
+    assert r["countries"][0]["visa"] is None
+    assert r["notes"] == ["Visa data is unavailable right now."]

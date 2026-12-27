@@ -1,4 +1,4 @@
-"""FastAPI application: discovery, hotels, flights, guides and weather endpoints.
+"""FastAPI application: discovery, hotels, flights, guides, weather and visa endpoints.
 
 Trip, account and sharing endpoints live in backend/routers/.
 Run with: uvicorn backend.main:app --reload
@@ -18,7 +18,7 @@ from backend.data.destinations import DESTINATIONS
 from backend.db import create_db
 from backend.routers import auth as auth_routes
 from backend.routers import trips as trip_routes
-from backend.services import ai, flights, itinerary, places, vibe_engine, weather
+from backend.services import ai, flights, itinerary, places, travel_info, vibe_engine, weather
 
 
 @asynccontextmanager
@@ -150,6 +150,18 @@ async def weather_info(lat: float = Query(..., ge=-90, le=90), lng: float = Quer
     except httpx.HTTPError as e:
         out["note"] = f"Weather service unavailable ({e.__class__.__name__})."
     return out
+
+
+@app.get("/api/passports")
+def passport_list():
+    return travel_info.passports()
+
+
+@app.get("/api/travel-info")
+def travel_requirements(passport: str = Query(..., pattern="^[A-Za-z]{2}$"),
+                        countries: list[str] = Query(..., max_length=30)):
+    """Visa rule for this passport and the current travel advisory, per country."""
+    return travel_info.lookup(passport, countries)
 
 
 # Serve the website itself. Mounted last so /api/* routes win.
