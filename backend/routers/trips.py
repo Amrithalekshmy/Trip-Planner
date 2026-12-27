@@ -80,12 +80,20 @@ def renumber(stops: list[TripStop], session: Session) -> None:
         session.add(s)
 
 
-def planned_cost(trip: Trip, stops: list[TripStop]) -> float:
-    """Daily-cost estimate x nights x travellers, summed over stops."""
+def planned_cost(trip: Trip, stops: list[TripStop]) -> float | None:
+    """Daily-cost estimate x nights x travellers, summed over stops, in the trip currency.
+
+    Destination costs are stored in USD. Returns None if the rate can't be fetched.
+    """
     total = 0.0
     for s in stops:
         daily = (s.data.get("cost") or {}).get(trip.budget_tier) or 0
         total += daily * max(s.nights, 1) * trip.travelers
+    if total and trip.currency != "USD":
+        try:
+            total *= currency.rate("USD", trip.currency)
+        except currency.RateError:
+            return None
     return total
 
 
@@ -100,7 +108,7 @@ def serialize(trip: Trip, session: Session, include_expenses: bool = True) -> di
         "updated_at": trip.updated_at,
         "total_nights": sum(s.nights for s in stops),
         "total_km": round(sum(leg_km), 1),
-        "planned_cost": round(planned_cost(trip, stops), 2),
+        "planned_cost": round(planned, 2) if (planned := planned_cost(trip, stops)) is not None else None,
         "stops": [{
             "id": s.id, "position": s.position, "name": s.name, "country": s.country, "lat": s.lat, "lng": s.lng,
             "airport": s.airport, "nights": s.nights, "data": s.data, "itinerary": s.itinerary,

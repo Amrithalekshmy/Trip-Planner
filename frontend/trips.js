@@ -1,7 +1,27 @@
 /* Accounts, saved trips, expenses and sharing.
  * Views: #trips, #trip/<id>, ?shared=<token> */
 const CATEGORY_ICON = { stay: "🏨", food: "🍜", transport: "🚌", flights: "✈️", activities: "🎟", shopping: "🛍", other: "•" };
-const tripState = { trip: null, tab: "route", map: null };
+const tripState = { trip: null, tab: "route", map: null, currencies: null };
+
+/* format an amount in the trip's currency (or another one) */
+function tripMoney(n, cur = tripState.trip?.currency || "USD") {
+  if (n == null || isNaN(n)) return "—";
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2 }).format(n);
+  } catch { return `${cur} ${Math.round(n).toLocaleString()}`; }
+}
+
+async function loadCurrencies() {
+  if (!tripState.currencies) {
+    try { tripState.currencies = await api("/api/currencies"); } catch { tripState.currencies = ["USD", "EUR", "GBP", "INR"]; }
+  }
+  return tripState.currencies;
+}
+
+function currencyOptions(selected) {
+  const list = tripState.currencies || [];
+  return (list.includes(selected) ? list : [selected, ...list]).map((c) => `<option ${c === selected ? "selected" : ""}>${c}</option>`).join("");
+}
 
 /* ---------------- setup ---------------- */
 async function initTrips() {
@@ -173,7 +193,7 @@ async function showTripsList() {
 async function showTrip(id) {
   setView("trip");
   $("#trips-view").innerHTML = loading("Opening trip…");
-  try { tripState.trip = await api(`/api/trips/${id}`); }
+  try { [tripState.trip] = await Promise.all([api(`/api/trips/${id}`), loadCurrencies()]); }
   catch { $("#trips-view").innerHTML = `<div class="alert">Trip not found.</div>`; return; }
   renderTrip();
 }
@@ -219,7 +239,7 @@ function renderTrip() {
         <span><strong>${t.stops.length}</strong> stops</span>
         <span><strong>${t.total_nights}</strong> nights</span>
         <span><strong>${Math.round(t.total_km).toLocaleString()}</strong> km</span>
-        <span>≈ <strong>${money(t.planned_cost)}</strong> planned</span>
+        <span>≈ <strong>${tripMoney(t.planned_cost)}</strong> planned</span>
       </div>
       ${ro ? "" : `<div class="trip-actions">
         <button class="small-btn" id="t-opt" type="button" ${t.stops.length < 3 ? "disabled title='Needs 3+ stops'" : ""}>🧭 Optimise route</button>
@@ -232,6 +252,7 @@ function renderTrip() {
     ${ro ? "" : `<div class="controls trip-settings">
       <label>Start date<input type="date" id="t-start" value="${t.start_date || ""}"></label>
       <label>Travellers<input type="number" id="t-trav" min="1" max="20" value="${t.travelers}"></label>
+      <label>Currency<select id="t-cur">${currencyOptions(t.currency)}</select></label>
       <label>Style<select id="t-tier">${["budget", "mid", "luxury"].map((x) => `<option value="${x}" ${x === t.budget_tier ? "selected" : ""}>${TIER_LABEL[x]}</option>`).join("")}</select></label>
       <label>Who's going (comma separated)<input id="t-members" value="${esc(t.members.join(", "))}"></label>
     </div>`}
@@ -258,6 +279,10 @@ function bindTripHeader(t) {
   $("#t-start").onchange = (e) => tripCall("", "PATCH", { start_date: e.target.value || null });
   $("#t-trav").onchange = (e) => tripCall("", "PATCH", { travelers: +e.target.value || 1 });
   $("#t-tier").onchange = (e) => tripCall("", "PATCH", { budget_tier: e.target.value });
+  $("#t-cur").onchange = async (e) => {
+    await tripCall("", "PATCH", { currency: e.target.value });
+    if (tripState.trip.expenses?.length) toast(`Expenses converted to ${tripState.trip.currency}`);
+  };
   $("#t-members").onchange = (e) => tripCall("", "PATCH", { members: e.target.value.split(",") });
   $("#t-opt").onclick = async () => {
     const r = await tripCall("/optimize");
@@ -355,15 +380,16 @@ function renderExpensesTab() {
   const pct = s.planned ? Math.min(100, (100 * s.total) / s.planned) : 0;
   $("#trip-tab").innerHTML = `
     <div class="stat-row">
-      <div class="stat"><div class="muted">Spent</div><div class="price">${money(s.total)}</div></div>
-      <div class="stat"><div class="muted">Planned</div><div class="price muted-price">${money(s.planned)}</div></div>
-      <div class="stat"><div class="muted">${s.remaining >= 0 ? "Left" : "Over budget"}</div><div class="price ${s.remaining < 0 ? "over" : ""}">${money(Math.abs(s.remaining ?? 0))}</div></div>
+      <div class="stat"><div class="muted">Spent</div><div class="price">${tripMoney(s.total)}</div></div>
+      <div class="stat"><div class="muted">Planned</div><div class="price muted-price">${tripMoney(s.planned)}</div></div>
+      <div class="stat"><div class="muted">${s.remaining >= 0 ? "Left" : "Over budget"}</div><div class="price ${s.remaining < 0 ? "over" : ""}">${tripMoney(Math.abs(s.remaining ?? 0))}</div></div>
     </div>
     ${s.planned ? `<div class="progress"><span style="width:${pct}%" class="${pct >= 100 ? "over" : ""}"></span></div>` : ""}
 
     <form id="exp-form" class="exp-form">
       <input name="title" placeholder="What was it? (e.g. Dinner at the night market)" required maxlength="120">
-      <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount (${esc(t.currency)})" required>
+      <div class="amount-field"><input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required aria-label="Amount">
+        <select name="currency" aria-label="Currency">${currencyOptions(tripState.lastCurrency || t.currency)}</select></div>
       <select name="category">${t.categories.map((c) => `<option value="${c}">${CATEGORY_ICON[c] || ""} ${c}</option>`).join("")}</select>
       <select name="paid_by" aria-label="Paid by">${t.members.map((m) => `<option>${esc(m)}</option>`).join("")}</select>
       <div class="split">Split between: ${t.members.map((m) => `<label><input type="checkbox" name="split" value="${esc(m)}" checked> ${esc(m)}</label>`).join("")}</div>
@@ -371,24 +397,25 @@ function renderExpensesTab() {
     </form>
 
     ${Object.keys(s.by_category).length ? `<div class="tier-title">By category</div>
-      <div class="bars">${Object.entries(s.by_category).map(([c, v]) => `<div class="bar"><span>${CATEGORY_ICON[c] || ""} ${esc(c)}</span><span><span class="fill" style="width:${(100 * v) / maxCat}%"></span></span><span>${money(v)}</span></div>`).join("")}</div>` : ""}
+      <div class="bars">${Object.entries(s.by_category).map(([c, v]) => `<div class="bar"><span>${CATEGORY_ICON[c] || ""} ${esc(c)}</span><span><span class="fill" style="width:${(100 * v) / maxCat}%"></span></span><span>${tripMoney(v)}</span></div>`).join("")}</div>` : ""}
 
     ${t.members.length > 1 ? `<div class="tier-title">Settle up</div>
-      ${s.settle_up.length ? `<div class="list">${s.settle_up.map((p) => `<div class="item"><div><strong>${esc(p.from)}</strong> pays <strong>${esc(p.to)}</strong></div><div class="price">${money(p.amount)}</div></div>`).join("")}</div>`
+      ${s.settle_up.length ? `<div class="list">${s.settle_up.map((p) => `<div class="item"><div><strong>${esc(p.from)}</strong> pays <strong>${esc(p.to)}</strong></div><div class="price">${tripMoney(p.amount)}</div></div>`).join("")}</div>`
       : `<p class="muted">Everyone is square.</p>`}` : `<p class="muted">Add travel companions under "Who's going" to split costs.</p>`}
 
     <div class="tier-title">All expenses</div>
     <div class="list">${t.expenses.length ? t.expenses.slice().reverse().map((e) => `
       <div class="item"><div><div class="name">${CATEGORY_ICON[e.category] || ""} ${esc(e.title)}</div>
-        <div class="sub2">${esc(e.paid_by)} paid · split ${e.split_between.length} way${e.split_between.length === 1 ? "" : "s"}</div></div>
-        <div class="actions"><strong>${money(e.amount)}</strong><button class="icon-btn" data-del="${e.id}" title="Delete" type="button">✕</button></div></div>`).join("")
+        <div class="sub2">${esc(e.paid_by)} paid · split ${e.split_between.length} way${e.split_between.length === 1 ? "" : "s"}${e.currency !== t.currency ? ` · ${tripMoney(e.amount, e.currency)}` : ""}</div></div>
+        <div class="actions"><strong>${tripMoney(e.amount_converted)}</strong><button class="icon-btn" data-del="${e.id}" title="Delete" type="button">✕</button></div></div>`).join("")
       : `<p class="muted">Nothing logged yet.</p>`}</div>`;
 
   $("#exp-form").onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    tripState.lastCurrency = f.get("currency");  // keep it selected for the next expense
     tripCall("/expenses", "POST", { title: f.get("title"), amount: +f.get("amount"), category: f.get("category"),
-      paid_by: f.get("paid_by"), split_between: f.getAll("split") });
+      currency: f.get("currency"), paid_by: f.get("paid_by"), split_between: f.getAll("split") });
   };
   $$("[data-del]").forEach((b) => (b.onclick = () => tripCall(`/expenses/${b.dataset.del}`, "DELETE")));
 }

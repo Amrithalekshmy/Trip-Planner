@@ -154,6 +154,15 @@ def test_expenses_in_other_currencies(monkeypatch):
     assert trip["expense_summary"]["total"] == 109
 
 
+def test_planned_cost_follows_trip_currency(monkeypatch):
+    monkeypatch.setattr(currency, "rates", fake_rates)
+    c, _ = new_user()
+    tid = c.post("/api/trips", json={"title": "Plan", "travelers": 1}).json()["id"]
+    usd = c.post(f"/api/trips/{tid}/stops", json={"destination": dest("Lake Bohinj"), "nights": 2}).json()["planned_cost"]
+    inr = c.patch(f"/api/trips/{tid}", json={"currency": "INR"}).json()["planned_cost"]
+    assert usd > 0 and inr == round(usd * 90, 2)
+
+
 def test_unknown_currency_is_rejected(monkeypatch):
     monkeypatch.setattr(currency, "rates", fake_rates)
     c, _ = new_user()
