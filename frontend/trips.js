@@ -77,6 +77,7 @@ async function onAccountClick() {
   if (!state.user) return openAuth();
   if (confirm(`Signed in as ${state.user.email}.\n\nSign out?`)) {
     await api("/api/auth/logout", { method: "POST" });
+    if (window.caches) await caches.delete("trips-data");  // don't leave trips readable offline after sign-out
     state.user = null;
     updateAccountButton();
     location.hash = "";

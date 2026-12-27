@@ -176,6 +176,7 @@ async function init() {
   $("#saved-btn").addEventListener("click", showSaved);
   updateSavedCount();
   if (window.initTrips) initTrips();
+  setupOffline();
 
   try {
     const [cfg, health] = await Promise.all([api("/api/config"), api("/api/health")]);
@@ -205,6 +206,15 @@ async function init() {
 /* ------------------------------------------------------------------ */
 /* Search                                                              */
 /* ------------------------------------------------------------------ */
+/* installable app + offline support */
+function setupOffline() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("Service worker:", e));
+  const update = () => $("#offline-bar").classList.toggle("hidden", navigator.onLine);
+  window.addEventListener("online", update);
+  window.addEventListener("offline", update);
+  update();
+}
+
 function readForm() {
   const month = parseInt($("#month").value) || null;
   return {
