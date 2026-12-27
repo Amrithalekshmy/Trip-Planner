@@ -2,16 +2,21 @@
 from collections import defaultdict
 
 
+def in_trip_currency(e) -> float:
+    return e.amount * (e.rate or 1.0)
+
+
 def summarize(expenses: list, members: list[str], planned_total: float | None = None) -> dict:
-    total = round(sum(e.amount for e in expenses), 2)
+    total = round(sum(in_trip_currency(e) for e in expenses), 2)
     by_category: dict[str, float] = defaultdict(float)
     balance: dict[str, float] = {m: 0.0 for m in members}
 
     for e in expenses:
-        by_category[e.category] += e.amount
+        amount = in_trip_currency(e)
+        by_category[e.category] += amount
         people = [p for p in (e.split_between or members) if p] or [e.paid_by]
-        share = e.amount / len(people)
-        balance[e.paid_by] = balance.get(e.paid_by, 0.0) + e.amount
+        share = amount / len(people)
+        balance[e.paid_by] = balance.get(e.paid_by, 0.0) + amount
         for p in people:
             balance[p] = balance.get(p, 0.0) - share
 

@@ -55,6 +55,10 @@ class Expense(SQLModel, table=True):
     amount: float
     category: str = "other"
     paid_by: str
+    # original currency and the rate used to convert into the trip currency
+    # (None = already in trip currency). Stored so totals don't shift as rates move.
+    currency: str | None = None
+    rate: float | None = None
     split_between: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     spent_on: date | None = None
     created_at: datetime = Field(default_factory=now)

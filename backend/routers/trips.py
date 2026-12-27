@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 from backend.auth import current_user
 from backend.db import get_session
 from backend.models import Expense, Trip, TripStop, User, now
+from backend.services import currency
 from backend.services import expenses as expense_service
 from backend.services import routing
 
@@ -36,6 +37,7 @@ class TripPatch(BaseModel):
     travelers: int | None = Field(None, ge=1, le=20)
     budget_tier: str | None = Field(None, pattern="^(budget|mid|luxury)$")
     notes: str | None = Field(None, max_length=10_000)
+    currency: str | None = Field(None, pattern="^[A-Za-z]{3}$")
     members: list[str] | None = None
 
 
@@ -55,6 +57,7 @@ class ExpenseIn(BaseModel):
     amount: float = Field(..., gt=0, le=1_000_000)
     category: str = "other"
     paid_by: str = Field(..., min_length=1, max_length=60)
+    currency: str | None = Field(None, pattern="^[A-Za-z]{3}$")
     split_between: list[str] = []
     spent_on: date | None = None
 
@@ -107,10 +110,18 @@ def serialize(trip: Trip, session: Session, include_expenses: bool = True) -> di
     }
     if include_expenses:
         exps = list(session.exec(select(Expense).where(Expense.trip_id == trip.id).order_by(Expense.created_at)))
-        out["expenses"] = [e.model_dump() for e in exps]
+        out["expenses"] = [{**e.model_dump(), "currency": e.currency or trip.currency,
+                            "amount_converted": round(expense_service.in_trip_currency(e), 2)} for e in exps]
         out["expense_summary"] = expense_service.summarize(exps, trip.members, out["planned_cost"])
         out["categories"] = CATEGORIES
     return out
+
+
+def conversion_rate(from_cur: str, to_cur: str) -> float:
+    try:
+        return currency.rate(from_cur, to_cur)
+    except currency.RateError as e:
+        raise HTTPException(503, str(e))
 
 
 def touch(trip: Trip, session: Session) -> None:
@@ -154,11 +165,26 @@ def update_trip(trip_id: int, body: TripPatch, user: User = Depends(current_user
     changes = body.model_dump(exclude_unset=True)
     if "members" in changes:
         changes["members"] = [m.strip() for m in changes["members"] or [] if m.strip()] or [user.name]
+    if changes.get("currency"):
+        changes["currency"] = changes["currency"].upper()
+        if changes["currency"] != trip.currency:
+            reprice_expenses(trip, changes["currency"], session)
+    else:
+        changes.pop("currency", None)
     for k, v in changes.items():
         setattr(trip, k, v)
     touch(trip, session)
     session.commit()
     return serialize(trip, session)
+
+
+def reprice_expenses(trip: Trip, new_currency: str, session: Session) -> None:
+    """Re-convert every expense when the trip's currency changes."""
+    for e in session.exec(select(Expense).where(Expense.trip_id == trip.id)):
+        original = e.currency or trip.currency
+        e.currency = original
+        e.rate = 1.0 if original == new_currency else conversion_rate(original, new_currency)
+        session.add(e)
 
 
 @router.delete("/trips/{trip_id}")
@@ -258,8 +284,11 @@ def add_expense(trip_id: int, body: ExpenseIn, user: User = Depends(current_user
     split = [p for p in body.split_between if p in trip.members] or trip.members
     if body.paid_by not in trip.members:
         raise HTTPException(400, "paid_by must be one of the trip members")
+    cur = (body.currency or trip.currency).upper()
+    rate = None if cur == trip.currency else conversion_rate(cur, trip.currency)
     session.add(Expense(trip_id=trip.id, title=body.title.strip(), amount=round(body.amount, 2),
-                        category=body.category, paid_by=body.paid_by, split_between=split, spent_on=body.spent_on))
+                        category=body.category, paid_by=body.paid_by, currency=cur, rate=rate,
+                        split_between=split, spent_on=body.spent_on))
     touch(trip, session)
     session.commit()
     return serialize(trip, session)
@@ -276,6 +305,11 @@ def delete_expense(trip_id: int, expense_id: int, user: User = Depends(current_u
     touch(trip, session)
     session.commit()
     return serialize(trip, session)
+
+
+@router.get("/currencies")
+def list_currencies():
+    return currency.supported()
 
 
 # ---------- sharing ----------

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from backend.auth import hash_password, verify_password
 from backend.data.destinations import DESTINATIONS
 from backend.main import app
-from backend.services import expenses, routing, weather
+from backend.services import currency, expenses, routing, weather
 
 
 def new_user(name="Asha"):
@@ -120,6 +120,66 @@ def test_expenses_and_settle_up():
 def test_settle_up_balances_to_zero():
     pays = expenses.settle_up({"a": 50, "b": -20, "c": -30})
     assert sum(p["amount"] for p in pays) == 50
+
+
+FAKE_RATES = {"USD": {"USD": 1.0, "EUR": 0.9, "INR": 90.0},
+              "EUR": {"EUR": 1.0, "USD": 1.1, "INR": 100.0},
+              "INR": {"INR": 1.0, "USD": 0.011, "EUR": 0.01}}
+
+
+def fake_rates(base):
+    if base.upper() not in FAKE_RATES:
+        raise currency.RateError(f"No rates for {base}")
+    return FAKE_RATES[base.upper()]
+
+
+def test_expenses_in_other_currencies(monkeypatch):
+    monkeypatch.setattr(currency, "rates", fake_rates)
+    c, _ = new_user()
+    tid = c.post("/api/trips", json={"title": "Euro trip", "currency": "USD", "members": ["Asha", "Ben"]}).json()["id"]
+    c.post(f"/api/trips/{tid}/expenses", json={"title": "Hostel", "amount": 100, "paid_by": "Asha", "currency": "eur"})
+    trip = c.post(f"/api/trips/{tid}/expenses", json={"title": "Snacks", "amount": 900, "paid_by": "Ben",
+                                                      "currency": "INR"}).json()
+    hostel, snacks = trip["expenses"]
+    assert hostel["currency"] == "EUR" and hostel["amount"] == 100 and hostel["amount_converted"] == 110
+    assert snacks["amount_converted"] == 9.9
+    s = trip["expense_summary"]
+    assert s["total"] == 119.9
+    assert s["balances"] == {"Asha": 50.05, "Ben": -50.05}
+
+    # switching the trip to EUR re-converts everything from the original amounts
+    trip = c.patch(f"/api/trips/{tid}", json={"currency": "EUR"}).json()
+    assert trip["currency"] == "EUR"
+    assert [e["amount_converted"] for e in trip["expenses"]] == [100, 9]
+    assert trip["expense_summary"]["total"] == 109
+
+
+def test_unknown_currency_is_rejected(monkeypatch):
+    monkeypatch.setattr(currency, "rates", fake_rates)
+    c, _ = new_user()
+    tid = c.post("/api/trips", json={"title": "Odd money"}).json()["id"]
+    r = c.post(f"/api/trips/{tid}/expenses", json={"title": "x", "amount": 5, "paid_by": "Asha", "currency": "XYZ"})
+    assert r.status_code == 503
+    assert currency.rate("USD", "usd") == 1.0
+
+
+def test_new_columns_added_to_old_database(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from backend import db
+    old = create_engine(f"sqlite:///{(tmp_path / 'old.db').as_posix()}")
+    with old.begin() as conn:
+        conn.execute(text('CREATE TABLE expense (id INTEGER PRIMARY KEY, trip_id INTEGER, title VARCHAR, '
+                          'amount FLOAT, category VARCHAR, paid_by VARCHAR, split_between JSON, '
+                          'spent_on DATE, created_at DATETIME)'))
+    real = db.engine
+    db.engine = old
+    try:
+        db.SQLModel.metadata.create_all(old)
+        db.add_missing_columns()
+    finally:
+        db.engine = real
+    cols = {c["name"] for c in inspect(old).get_columns("expense")}
+    assert {"currency", "rate"} <= cols
 
 
 # ---------- sharing ----------
