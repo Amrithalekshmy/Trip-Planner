@@ -1,7 +1,7 @@
-"""Database tables: User -> Trip -> TripStop / Expense."""
+"""Database tables: User -> Trip -> TripStop / Expense / TripMember."""
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -61,4 +61,14 @@ class Expense(SQLModel, table=True):
     rate: float | None = None
     split_between: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     spent_on: date | None = None
+    created_at: datetime = Field(default_factory=now)
+
+
+class TripMember(SQLModel, table=True):
+    """Another account invited to edit a trip."""
+    __table_args__ = (UniqueConstraint("trip_id", "user_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    trip_id: int = Field(foreign_key="trip.id", index=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
     created_at: datetime = Field(default_factory=now)

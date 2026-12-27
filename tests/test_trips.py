@@ -191,6 +191,53 @@ def test_new_columns_added_to_old_database(tmp_path):
     assert {"currency", "rate"} <= cols
 
 
+# ---------- collaborators ----------
+def test_invited_friend_can_edit_but_not_delete():
+    owner, _ = new_user("Asha")
+    friend, friend_email = new_user("Ben")
+    stranger, _ = new_user("Eve")
+    tid = owner.post("/api/trips", json={"title": "Together"}).json()["id"]
+
+    assert owner.post(f"/api/trips/{tid}/collaborators", json={"email": "nobody@example.com"}).status_code == 404
+    trip = owner.post(f"/api/trips/{tid}/collaborators", json={"email": friend_email.upper()}).json()
+    assert [c["name"] for c in trip["collaborators"]] == ["Ben"]
+    assert trip["members"] == ["Asha", "Ben"] and trip["role"] == "owner"
+
+    # the friend sees it in their list and can add stops and expenses
+    listed = friend.get("/api/trips").json()
+    assert listed[0]["id"] == tid and listed[0]["role"] == "editor" and listed[0]["owner_name"] == "Asha"
+    friend.post(f"/api/trips/{tid}/stops", json={"destination": dest("Durmitor")})
+    trip = friend.post(f"/api/trips/{tid}/expenses", json={"title": "Fuel", "amount": 40, "paid_by": "Ben"}).json()
+    assert trip["role"] == "editor" and len(trip["stops"]) == 1 and trip["expense_summary"]["total"] == 40
+
+    # owner-only actions
+    assert friend.delete(f"/api/trips/{tid}").status_code == 403
+    assert friend.post(f"/api/trips/{tid}/share").status_code == 403
+    assert friend.post(f"/api/trips/{tid}/collaborators", json={"email": "x@example.com"}).status_code == 403
+    assert stranger.get(f"/api/trips/{tid}").status_code == 404
+
+    # inviting twice is harmless; leaving removes access
+    owner.post(f"/api/trips/{tid}/collaborators", json={"email": friend_email})
+    friend_id = owner.get(f"/api/trips/{tid}").json()["collaborators"][0]["id"]
+    assert len(owner.get(f"/api/trips/{tid}").json()["collaborators"]) == 1
+    assert friend.delete(f"/api/trips/{tid}/collaborators/{friend_id}").json() == {"ok": True}
+    assert friend.get(f"/api/trips/{tid}").status_code == 404
+    assert friend.get("/api/trips").json() == []
+
+
+def test_owner_can_remove_collaborator_and_delete_trip():
+    owner, _ = new_user("Asha")
+    friend, friend_email = new_user("Ben")
+    tid = owner.post("/api/trips", json={"title": "Short-lived"}).json()["id"]
+    trip = owner.post(f"/api/trips/{tid}/collaborators", json={"email": friend_email}).json()
+    trip = owner.delete(f"/api/trips/{tid}/collaborators/{trip['collaborators'][0]['id']}").json()
+    assert trip["collaborators"] == []
+    assert friend.get(f"/api/trips/{tid}").status_code == 404
+    owner.post(f"/api/trips/{tid}/collaborators", json={"email": friend_email})
+    assert owner.delete(f"/api/trips/{tid}").status_code == 200
+    assert friend.get("/api/trips").json() == []
+
+
 # ---------- sharing ----------
 def test_share_link_is_read_only_and_revocable():
     c, _ = new_user()
