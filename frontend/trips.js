@@ -1,4 +1,4 @@
-/* Accounts, saved trips, expenses and sharing.
+/* Accounts, saved trips, expenses, collaborators and sharing.
  * Views: #trips, #trip/<id>, ?shared=<token> */
 const CATEGORY_ICON = { stay: "🏨", food: "🍜", transport: "🚌", flights: "✈️", activities: "🎟", shopping: "🛍", other: "•" };
 const tripState = { trip: null, tab: "route", map: null, currencies: null };
@@ -29,6 +29,8 @@ async function initTrips() {
   $("#account-btn").addEventListener("click", onAccountClick);
   $("#modal").addEventListener("click", (e) => e.target.id === "modal" && closeModal());
   window.addEventListener("hashchange", route);
+  // pick up collaborators' changes when coming back to the tab
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && refreshTrip());
   try { state.user = await api("/api/auth/me"); } catch { state.user = null; }
   updateAccountButton();
   route();
@@ -176,6 +178,7 @@ async function showTripsList() {
     ${trips.length ? `<div class="trip-grid">${trips.map((t) => `
       <a class="trip-card" href="#trip/${t.id}">
         <h3>${esc(t.title)}</h3>
+        ${t.role === "editor" ? `<span class="shared-badge">👥 Shared by ${esc(t.owner_name)}</span>` : ""}
         <div class="muted">${t.start_date ? new Date(t.start_date).toDateString() + " · " : ""}${t.total_nights} nights · ${t.travelers} traveller(s)</div>
         <div class="route-line">${t.stops.length ? t.stops.map(esc).join(" → ") : "No stops yet"}</div>
         ${t.cover ? `<p class="blurb">${esc(t.cover)}</p>` : ""}
@@ -207,6 +210,17 @@ async function showShared(token) {
   renderTrip();
 }
 
+/* reload the open trip if someone else changed it (skipped while the user is typing) */
+async function refreshTrip() {
+  const t = tripState.trip;
+  if (!t || t.read_only || !location.hash.startsWith("#trip/") || !$("#modal").classList.contains("hidden")) return;
+  if ($("#trips-view").contains(document.activeElement) && document.activeElement.matches("input, textarea, select")) return;
+  try {
+    const fresh = await api(`/api/trips/${t.id}`);
+    if (fresh.updated_at !== t.updated_at) { tripState.trip = fresh; renderTrip(); }
+  } catch { location.hash = "#trips"; }  // access was removed
+}
+
 /* send a change to the server and redraw with the result */
 async function tripCall(path, method = "POST", body) {
   try {
@@ -230,7 +244,7 @@ function stopDates(trip) {
 }
 
 function renderTrip() {
-  const t = tripState.trip, ro = !!t.read_only, box = $("#trips-view");
+  const t = tripState.trip, ro = !!t.read_only, box = $("#trips-view"), owner = t.role === "owner";
   box.innerHTML = `
     ${ro ? `<div class="alert">👀 You're viewing a shared trip (read-only).</div>` : `<a class="back" href="#trips">← My trips</a>`}
     <div class="trip-header">
@@ -243,10 +257,11 @@ function renderTrip() {
       </div>
       ${ro ? "" : `<div class="trip-actions">
         <button class="small-btn" id="t-opt" type="button" ${t.stops.length < 3 ? "disabled title='Needs 3+ stops'" : ""}>🧭 Optimise route</button>
-        <button class="small-btn" id="t-share" type="button">🔗 ${t.share_token ? "Copy share link" : "Share"}</button>
-        ${t.share_token ? `<button class="small-btn" id="t-unshare" type="button">Stop sharing</button>` : ""}
+        <button class="small-btn" id="t-people" type="button">👥 People${t.collaborators.length ? ` (${t.collaborators.length + 1})` : ""}</button>
+        ${owner ? `<button class="small-btn" id="t-share" type="button">🔗 ${t.share_token ? "Copy share link" : "Share"}</button>` : ""}
+        ${owner && t.share_token ? `<button class="small-btn" id="t-unshare" type="button">Stop sharing</button>` : ""}
         <button class="small-btn" type="button" onclick="window.print()">🖨 Print</button>
-        <button class="small-btn danger" id="t-del" type="button">Delete</button>
+        ${owner ? `<button class="small-btn danger" id="t-del" type="button">Delete</button>` : ""}
       </div>`}
     </div>
     ${ro ? "" : `<div class="controls trip-settings">
@@ -288,6 +303,8 @@ function bindTripHeader(t) {
     const r = await tripCall("/optimize");
     if (r) toast(r.saved_km > 1 ? `Route optimised: ${Math.round(r.saved_km).toLocaleString()} km shorter` : "Your route was already the shortest");
   };
+  $("#t-people").onclick = openPeople;
+  if (t.role !== "owner") return;
   $("#t-share").onclick = async () => {
     let token = t.share_token;
     if (!token) {
@@ -305,6 +322,50 @@ function bindTripHeader(t) {
     await api(`/api/trips/${t.id}`, { method: "DELETE" });
     location.hash = "#trips";
   };
+}
+
+/* ---------- collaborators ---------- */
+function openPeople() {
+  const t = tripState.trip, owner = t.role === "owner";
+  const person = (name, sub, action = "") => `<div class="item"><div><div class="name">${esc(name)}</div><div class="sub2">${esc(sub)}</div></div>${action}</div>`;
+  openModal(`
+    <h3 class="modal-title">People on this trip</h3>
+    <p class="muted">Collaborators can edit stops, expenses and notes. Only the owner can share or delete the trip.</p>
+    <div class="list">
+      ${person(t.owner.name + (owner ? " (you)" : ""), "Owner")}
+      ${t.collaborators.map((c) => person(c.name + (c.id === state.user.id ? " (you)" : ""), c.email,
+        owner ? `<button class="small-btn" data-remove="${c.id}" type="button">Remove</button>` : "")).join("")}
+    </div>
+    ${owner ? `<form id="invite-form" class="form-stack" style="margin-top:16px">
+      <label>Invite by email<input name="email" type="email" required placeholder="friend@example.com"></label>
+      <span class="muted">They need a Wanderwise account first.</span>
+      <div id="invite-error" class="error"></div>
+      <button class="primary-btn" type="submit">Invite</button>
+    </form>` : `<button class="small-btn danger" id="leave-trip" type="button" style="margin-top:16px">Leave this trip</button>`}`);
+
+  $$("[data-remove]").forEach((b) => (b.onclick = async () => {
+    await tripCall(`/collaborators/${b.dataset.remove}`, "DELETE");
+    openPeople();
+  }));
+  if (owner) {
+    $("#invite-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        tripState.trip = await api(`/api/trips/${t.id}/collaborators`, { method: "POST", body: { email: e.target.email.value } });
+        renderTrip();
+        openPeople();
+        toast("Invited. The trip now shows up in their trip list.");
+      } catch (err) { $("#invite-error").textContent = friendlyError(err); }
+    };
+  } else {
+    $("#leave-trip").onclick = async () => {
+      if (!confirm(`Leave "${t.title}"? You'll lose access until the owner invites you again.`)) return;
+      await api(`/api/trips/${t.id}/collaborators/${state.user.id}`, { method: "DELETE" });
+      closeModal();
+      location.hash = "#trips";
+      toast("You left the trip");
+    };
+  }
 }
 
 async function drawTripMap(t) {

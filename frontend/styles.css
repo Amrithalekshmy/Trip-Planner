@@ -279,6 +279,7 @@ button.item.pick:hover { border-color: #cfe5df; }
 .progress span.over { background: var(--bad); }
 .exp-form { display: grid; grid-template-columns: 2fr 1.4fr 1fr 1fr; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 16px 0; }
 .exp-form input, .exp-form select { font: 14px var(--sans); padding: 9px 10px; border-radius: 8px; border: 1.5px solid var(--line); background: #fff; min-width: 0; }
+.shared-badge { display: inline-block; font-size: 12px; font-weight: 600; color: #0f6e64; background: #e6f2ef; padding: 3px 8px; border-radius: 999px; margin-bottom: 6px; }
 .exp-form .amount-field { display: flex; gap: 4px; min-width: 0; }
 .exp-form .amount-field input { flex: 1; }
 .exp-form .amount-field select { width: 74px; flex: none; padding: 9px 4px; }
