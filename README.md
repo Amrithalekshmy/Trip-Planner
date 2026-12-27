@@ -20,12 +20,15 @@ From there you can check stays, flights, local guides and weather, then save eve
 - Cheapest fares for your month and a month-by-month price comparison
 - Local guides and tour offices near each destination
 - Day-by-day itineraries, budget estimator, typical weather and 16-day forecast
+- Visa requirements for your passport and current travel-advisory levels for every country on the route
 
 **Travel**
 - Accounts and saved multi-stop trips with per-stop dates
+- Invite friends by email to plan a trip together
 - One-click route optimisation for the shortest order of stops
-- Shared expenses with category totals and settle-up ("who owes whom")
+- Shared expenses in any currency, converted to the trip currency, with settle-up ("who owes whom")
 - Read-only share links and private trip notes
+- Installable on your phone, with saved trips available offline
 
 ![Results](docs/screenshots/results.png)
 ![Trip](docs/screenshots/trip.png)
@@ -34,7 +37,9 @@ From there you can check stays, flights, local guides and weather, then save eve
 
 - **Backend:** Python, FastAPI, SQLModel (SQLite), httpx
 - **Frontend:** HTML, CSS and vanilla JavaScript (no build step), Leaflet / Google Maps JS
-- **APIs:** Anthropic (LLM + web search), Google Places (New), Travelpayouts, Open-Meteo, OpenStreetMap Overpass
+- **APIs:** Anthropic (LLM + web search), Google Places (New), Travelpayouts, Open-Meteo, OpenStreetMap Overpass,
+  ExchangeRate-API, US State Department travel advisories
+- **Data:** [Passport Index dataset](https://github.com/ilyankou/passport-index-dataset) for visa rules
 - **Tests:** pytest
 
 ## Getting started
@@ -71,11 +76,12 @@ Restrict the Google key by HTTP referrer, since the Maps JavaScript API runs in 
 backend/
   main.py            discovery, hotels, flights, guides and weather endpoints
   routers/           auth and trip endpoints
-  services/          recommender, LLM client, places, flights, routing, expenses, weather
+  services/          recommender, LLM client, places, flights, routing, expenses,
+                     currency, visas & advisories, weather
   data/              curated destinations
   models.py, db.py   database tables and session
   auth.py            password hashing and sessions
-frontend/            index.html, styles.css, app.js, trips.js
+frontend/            index.html, styles.css, app.js, trips.js, sw.js (offline), manifest.json
 tests/
 docs/ARCHITECTURE.md
 ```
