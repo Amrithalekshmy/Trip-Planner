@@ -1,5 +1,7 @@
 # Wanderwise
 
+[![Tests](https://github.com/Amrithalekshmy/Trip-Planner/actions/workflows/tests.yml/badge.svg)](https://github.com/Amrithalekshmy/Trip-Planner/actions/workflows/tests.yml)
+
 A travel planner that starts from how you want a trip to *feel* rather than from a destination.
 Describe it in plain words ("misty mountains, cosy cafés, no crowds" or "like Santorini but quieter")
 and it suggests places that fit, favouring lesser-known spots that are in season for your travel month.
