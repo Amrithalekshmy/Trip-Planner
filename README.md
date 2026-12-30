@@ -72,6 +72,16 @@ Every integration is optional. Without a key, the app falls back to a free alter
 
 Restrict the Google key by HTTP referrer, since the Maps JavaScript API runs in the browser.
 
+## Deployment
+
+`render.yaml` deploys the app to [Render](https://render.com) as a free web service:
+
+1. Create a free PostgreSQL database (e.g. on [Neon](https://neon.tech)) and copy its connection string.
+2. In Render, choose **New → Blueprint**, pick this repository and paste the connection string as `DATABASE_URL`.
+3. Optional API keys can be added later under the service's **Environment** settings.
+
+Free instances sleep when idle, so the first request after a while takes up to a minute.
+
 ## Project structure
 
 ```
