@@ -28,6 +28,10 @@ TRAVELPAYOUTS_MARKER = _get("TRAVELPAYOUTS_MARKER")  # optional affiliate id for
 
 # Database: a local SQLite file by default (data/ is git-ignored)
 DATABASE_URL = _get("DATABASE_URL") or "sqlite:///data/tripplanner.db"
+# hosted Postgres providers hand out postgres:// URLs; SQLAlchemy needs the driver named
+for prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(prefix):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.removeprefix(prefix)
 
 # Set COOKIE_SECURE=true when the site runs on https (cookies then only travel over https)
 COOKIE_SECURE = _get("COOKIE_SECURE").lower() in ("1", "true", "yes")

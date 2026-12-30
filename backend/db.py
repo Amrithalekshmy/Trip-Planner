@@ -1,4 +1,4 @@
-"""SQLite engine and per-request session dependency."""
+"""Database engine (SQLite locally, PostgreSQL in production) and per-request sessions."""
 from collections.abc import Iterator
 
 from sqlalchemy import inspect, text
@@ -6,8 +6,14 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from backend import config
 
-# check_same_thread=False: FastAPI may use the connection from different threads
-engine = create_engine(config.DATABASE_URL, connect_args={"check_same_thread": False})
+IS_SQLITE = config.DATABASE_URL.startswith("sqlite")
+
+if IS_SQLITE:
+    # check_same_thread=False: FastAPI may use the connection from different threads
+    engine = create_engine(config.DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    # pre_ping drops connections the server closed while idle (common on free hosted databases)
+    engine = create_engine(config.DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
 
 
 def create_db() -> None:
