@@ -1,7 +1,7 @@
 """Database engine (SQLite locally, PostgreSQL in production) and per-request sessions."""
 from collections.abc import Iterator
 
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 from sqlmodel import Session, SQLModel, create_engine
 
 from backend import config
@@ -11,6 +11,11 @@ IS_SQLITE = config.DATABASE_URL.startswith("sqlite")
 if IS_SQLITE:
     # check_same_thread=False: FastAPI may use the connection from different threads
     engine = create_engine(config.DATABASE_URL, connect_args={"check_same_thread": False})
+
+    @event.listens_for(engine, "connect")
+    def _enforce_foreign_keys(conn, _record):
+        # SQLite ignores foreign keys unless asked; enforce them like PostgreSQL does
+        conn.execute("PRAGMA foreign_keys=ON")
 else:
     # pre_ping drops connections the server closed while idle (common on free hosted databases)
     engine = create_engine(config.DATABASE_URL, pool_pre_ping=True, pool_recycle=300)

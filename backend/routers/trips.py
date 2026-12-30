@@ -231,6 +231,7 @@ def delete_trip(trip_id: int, user: User = Depends(current_user), session: Sessi
     for model in (TripStop, Expense, TripMember):
         for row in session.exec(select(model).where(model.trip_id == trip.id)):
             session.delete(row)
+    session.flush()  # remove rows that reference the trip before the trip itself
     session.delete(trip)
     session.commit()
     return {"ok": True}
